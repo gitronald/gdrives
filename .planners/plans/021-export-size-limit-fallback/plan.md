@@ -1,0 +1,83 @@
+---
+id: 21
+slug: export-size-limit-fallback
+status: draft
+branch:
+created: 2026-10-02T07:58:06-07:00
+concluded:
+pr:
+---
+
+# Fall back to exportLinks when a native file exceeds the export size limit
+
+## Plan
+
+### Problem
+
+`export_file` (`gdrives/export.py`) converts a native Doc, Sheet, or Slides
+through `files.export`, which Drive caps at 10 MB of exported content. Past
+that it returns 403 `exportSizeLimitExceeded` ("This file is too large to be
+exported."), and the command fails. A Doc with a handful of pasted screenshots
+crosses the cap easily: a notes doc with nine images exported to a 28 MB
+`.docx`.
+
+`gdrives download` calls the same `export_file` for native files, so it fails
+the same way; its module docstring already lists "a Doc too large to export"
+as an expected per-file failure. Nothing in the package can fetch such a file
+today.
+
+### Approach
+
+The file's `exportLinks` metadata field holds one download URL per export MIME
+type, and a GET of that URL with the service's credentials is not subject to
+the cap. `revisions.py` already downloads revision bytes this way
+(`_fetch_export_link`), on the default `drive.readonly` scope.
+
+In `export_file`, when `files.export` raises an `HttpError` whose reason is
+`exportSizeLimitExceeded`:
+
+1. Read the file's `exportLinks` with `files.get(fields="exportLinks",
+   supportsAllDrives=True)`.
+2. Pick the link for the MIME type `mime_for_output` already chose.
+3. Fetch it with the shared export-link fetcher and continue down the existing
+   path (newline rewrite, `atomic_output`, the "Exported to" line).
+
+Any other error, and a file whose `exportLinks` has no entry for the wanted
+MIME type, re-raises the original `HttpError` unchanged.
+
+### Key decisions
+
+- **Fallback, not replacement.** `files.export` stays the first attempt, so
+  the common case keeps its single request and its current behavior. The link
+  is fetched only after Drive refuses on size.
+- **One fetcher.** Move `_fetch_export_link` out of `revisions.py` to a place
+  both modules import (it keeps its retry handling), rather than writing a
+  second GET.
+- **Fix in `export_file`.** `download` and the `export` command both go through
+  it, so neither needs its own handling.
+- **Say when it happened.** Print one stderr line when the fallback is taken,
+  so a slow large download is not mistaken for a hang.
+- **No new flags, no new scope.**
+
+### Implementation order
+
+1. Move the export-link fetcher to a shared module; `revisions.py` imports it.
+   No behavior change; existing revision tests stay green.
+2. Add the fallback to `export_file`, matching on the error reason rather than
+   the message text.
+3. Tests in `tests/test_export.py`: fallback taken on
+   `exportSizeLimitExceeded`; another 403 re-raised without a `files.get`; a
+   missing MIME entry re-raises the original error; `newline` still applies to
+   a text export that came through the link.
+4. One `tests/test_download.py` case: a native file over the cap downloads
+   instead of landing in the failure list.
+5. Update the `download` module docstring (a too-large Doc is no longer an
+   expected failure), the `export` help or README note on size, and the
+   changelog.
+
+### Out of scope
+
+- Streaming the response to disk. The fetched bytes are held in memory, as
+  `files.export` results are today.
+- Files Drive refuses to export for other reasons (download-restricted, no
+  export format).
