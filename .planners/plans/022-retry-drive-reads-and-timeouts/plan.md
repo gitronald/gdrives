@@ -1,0 +1,149 @@
+---
+id: 22
+slug: retry-drive-reads-and-timeouts
+status: draft
+branch:
+created: 2026-12-07T10:54:40-08:00
+concluded:
+pr:
+---
+
+# Retry Drive reads, and a timeout, as Sheets reads are retried
+
+## Plan
+
+### Goal
+
+A Sheets read that meets a 429 or a 5xx is retried up to five times with backoff
+(`gdrives/sheets/retry.py`, `with_retry`). A Drive read that meets the same answer fails
+on the first one, and so does any call, Sheets or Drive, that times out or loses its
+connection. A long job that lists a folder tree, resolves paths, and exports a few files
+makes hundreds of Drive reads, and one transient failure among them ends it.
+
+This plan retries the Drive and Docs reads as the Sheets reads are retried, and retries
+a transport failure (a timeout, a dropped or refused connection) for every call that is
+safe to repeat.
+
+### Today
+
+- `with_retry` catches `googleapiclient.errors.HttpError` only, for the statuses it is
+  given: `IDEMPOTENT_STATUSES` (429 and the 5xx) for reads and range overwrites,
+  `RATE_LIMIT_STATUSES` (429) for calls that add something.
+- It is called by the Sheets value wrappers (`gdrives/sheets/values.py`) and by
+  `gdrives/revisions.py`. Nothing else uses it.
+- A transport failure is not an `HttpError`, so it is never retried, inside
+  `with_retry` or outside it. The API client can retry these itself
+  (`execute(num_retries=...)`), and `gdrives` passes that only for upload chunks
+  (`gdrives/upload.py`). The client's HTTP timeout is 60 seconds.
+- These reads run with one attempt:
+
+  | Call | Where |
+  |---|---|
+  | `files.list`, each page | `gdrives/files.py`, `paginate_files` (behind `list_children`, `find_named`, `list_shared_with_me`, `walk_tree`, and path resolution) |
+  | `files.get` | `gdrives/files.py`, `get_file_metadata` (behind `get_folder` and `mv`'s `get_metadata`); `gdrives/drives.py`, `fetch` |
+  | `drives.list`, each page | `gdrives/drives.py`, `fetch` |
+  | `files.export` | `gdrives/export.py`, `export_file` |
+  | `files.get_media`, each chunk | `gdrives/download.py`, `download_file` |
+  | `documents.get` | `gdrives/docs.py`, `pull_document` |
+
+- `RetryNotice.status` is an `int`, and `print_retry` says `Sheets API returned ...`.
+- The Sheets commands print each wait (`gdrives/sheets/commands.py` enters
+  `retry_notices()`). The other commands enter nothing, so a wait there would be
+  silent.
+
+### Decisions
+
+1. **One retry helper for the package.** `with_retry` moves to `gdrives/retry.py`.
+   `gdrives.sheets.retry` and `gdrives.sheets` keep exporting every name they export
+   now, since those are public.
+2. **A transport failure is retried only where a 5xx is.** A request that timed out may
+   have been applied, the same as one answered with a 5xx. So the reads and range
+   overwrites retry it, and the calls that pass `RATE_LIMIT_STATUSES` do not.
+3. **A transport failure gets three attempts, a status five.** Each timed-out attempt
+   has already waited the client's 60 seconds. Three attempts bound one call at about
+   three minutes, where five would be over five.
+4. **A page is retried, not a listing.** `paginate_files` retries the page that failed
+   with the same page token, so a long listing does not start over.
+5. **The writes are out of scope.** `files.update` (`mv`), `documents.batchUpdate`,
+   `documents.create`, and the upload keep what they have. The upload already retries
+   its chunks.
+
+### Changes
+
+#### 1. Move the helper
+
+`gdrives/retry.py` holds `with_retry`, `RetryNotice`, `OnRetry`, `retry_notices`,
+`print_retry`, and the two status sets. `gdrives/sheets/retry.py` re-exports them.
+No behavior changes in this step.
+
+#### 2. Retry transport failures
+
+- `with_retry` gains `transport: bool = True` and `transport_attempts: int = 3`. With
+  `transport` set it also catches the failures the API client itself counts as
+  transient: `TimeoutError`, `ConnectionError`, `ssl.SSLError`, and
+  `httplib2.ServerNotFoundError`. Read the list off the installed client's
+  `googleapiclient.http._retry_request` when implementing, and say in the docstring
+  where it came from.
+- The two counts are kept apart: a call that met two 503s and then a timeout has used
+  two of five and one of three.
+- The Sheets wrappers that pass `statuses=RATE_LIMIT_STATUSES` also pass
+  `transport=False`.
+- `RetryNotice.status` becomes `int | None`, None for a transport failure, and the
+  notice gains `error: str = ""`, the exception's class name. `print_retry` says
+  `Google API returned 503; retrying in 2s (attempt 2 of 5)` or
+  `Google API request failed (TimeoutError); retrying in 2s (attempt 2 of 3)`.
+
+#### 3. Wrap the reads
+
+Each call in the table above goes through `with_retry` with the default statuses.
+
+- `download_file`: wrap each `next_chunk()`. The downloader keeps its own position, so
+  a retried chunk resumes where the last complete one ended. Confirm that in a test
+  before relying on it, and fall back to `next_chunk(num_retries=...)`, as the upload
+  does, if a retried call repeats bytes.
+- `export_file`: the export is one request that returns the whole content, so a retry
+  repeats it.
+- `gdrives/revisions.py` already calls `with_retry` and now gets the transport retry
+  for its reads. Check each of its three call sites against decision 2, and pass
+  `transport=False` at any that is not safe to repeat.
+
+#### 4. Say each wait in every command
+
+`gdrives/cli.py`, `_cli_errors`: enter `retry_notices()` beside
+`announcing_credentials()`, so `ls`, `download`, `export`, `mv`, `show-drives`, and the
+Docs commands print a wait as the Sheets commands do. The Sheets commands' own block
+nests inside it and still wins.
+
+#### 5. Tests
+
+- `tests/test_sheets_retry.py` moves its subject to `gdrives.retry` and keeps one test
+  that the old import paths still resolve.
+- Transport: a `TimeoutError` then success returns the value and waits once; three in a
+  row raise the last; `transport=False` raises the first; the two counts are separate;
+  the notice carries `status=None` and the class name.
+- Each wrapped read, with the fakes its module's tests already use: a 503 then success,
+  and for `paginate_files` a 503 on the second page that is retried with the second
+  page's token and returns every item once.
+- `download_file`: a failure between chunks produces a complete file with no repeated
+  bytes.
+- CLI: a wait is printed to stderr from `ls`.
+
+No test sleeps: each passes `sleep` or replaces it, as the retry tests do today.
+
+#### 6. Docs
+
+- `README.md`: the module tree (`retry.py` at the top level) and one paragraph on what
+  is retried.
+- `docs/drive-api.md`: the same, by call.
+- `CHANGELOG.md`, `[Unreleased]`: under *Changed*, since a read that used to fail at
+  once now waits, and `RetryNotice.status` can be None.
+
+### Out of scope
+
+- Retrying the writes named in decision 5.
+- A retry for the token refresh in `gdrives/auth.py`.
+- A configurable timeout for the API client.
+
+### Order
+
+Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.

@@ -2,6 +2,9 @@
 
 | # | Plan | Status | Concluded | PR |
 |---|---|---|---|---|
+| 024 | [Say which credential a service was built with](plans/024-credentials-used/plan.md) | draft | — | — |
+| 023 | [List a folder tree in fewer requests](plans/023-folder-tree-fewer-requests/plan.md) | draft | — | — |
+| 022 | [Retry Drive reads, and a timeout, as Sheets reads are retried](plans/022-retry-drive-reads-and-timeouts/plan.md) | draft | — | — |
 | 004 | [Narrow the mv command's OAuth scope to drive.metadata](plans/004-narrow-mv-drive-scope/plan.md) | draft | — | — |
 | 021 | [Upgrade to proj-template v0.11.2](plans/021-template-upgrade/plan.md) | done | 2026-10-18 17:40 PT | [#70](https://github.com/gitronald/gdrives/pull/70) |
 | 020 | [Publish the preview hint and the test fakes, and tighten small schema, link, and export edges](plans/020-caller-seams-and-fakes/plan.md) | done | 2026-09-29 13:23 PT | [#65](https://github.com/gitronald/gdrives/pull/65) |
