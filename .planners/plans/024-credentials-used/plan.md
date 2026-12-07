@@ -1,0 +1,132 @@
+---
+id: 24
+slug: credentials-used
+status: draft
+branch:
+created: 2026-12-07T10:54:40-08:00
+concluded:
+pr:
+---
+
+# Say which credential a service was built with
+
+## Plan
+
+### Goal
+
+`authenticate` tries OAuth, then a service account key, then Application Default
+Credentials, and returns whichever served. `describe_credentials` says which one that
+will be, from local files alone. The two can disagree: a cached OAuth token that loads
+and looks refreshable is described as OAuth, and when Google refuses the refresh,
+`authenticate` goes on to the service account. A job with no terminal attached then
+reads and writes as another identity than the one it set out with.
+
+Inside `announcing_credentials()` that is said on stderr. Nothing a program can read
+records it. A caller that wants to note in its own run record which identity its writes
+were made as has to reach into the built service's private attributes. This plan gives
+it a public answer.
+
+### Today
+
+- `gdrives/auth.py`, `authenticate`: knows which branch returned the credentials and
+  says so only by printing, and only when a refresh was refused inside an
+  `announcing_credentials()` block.
+- `authenticate_oauth` calls `_say_refused(token_path)` when a refresh raises
+  `RefreshError`. The count it keeps lives on the announcing block, so outside a block
+  a refusal leaves no trace.
+- `_credentials(scopes, force)` is cached for the life of the process, one entry for
+  each scope set, and is private. `build_drive_service`, `build_sheets_service`, and
+  `build_docs_service` go through it.
+- `describe_credentials` returns a `CredentialInfo` (`kind`, `consent`, `refresh`,
+  `identity`, `source`, and the discovery fields). It is a prediction and makes no
+  network call.
+- The class of the credentials object does not settle the kind: Application Default
+  Credentials can be a user credential of the same class OAuth gives.
+
+### Decisions
+
+1. **Record the branch, not the class.** `authenticate` is the one place that knows
+   which of its three sources served, so it records that. Nothing is inferred from the
+   credentials object afterwards.
+2. **The answer is by scope set,** as the credentials cache is. A process that built a
+   read-only service and a write service may have a different credential for each.
+3. **The same `CredentialInfo`,** so a caller prints it with `credential_line` and
+   compares it with `describe_credentials()` without a second type.
+4. **No network call.** An OAuth token names no account locally, so `identity` stays
+   None for OAuth, as it is in `describe_credentials`.
+5. **Nothing secret is held:** kind, identity, and the path of the source file, as
+   `CredentialInfo` already promises.
+
+### Changes
+
+#### 1. Record what `authenticate` returned
+
+- A refused refresh is counted whether or not an announcing block is open. The print
+  stays inside the block.
+- `authenticate` builds a `CredentialInfo` for the branch that returned:
+  - OAuth: `kind="oauth"`, `source` the token file that served, or the client secrets
+    file after a consent, with `consent` and `refresh` saying what happened on the way.
+  - Service account: `kind="service_account"`, `identity` the key's `client_email`,
+    `source` the key file.
+  - ADC: `kind="adc"`, and `identity` the credential's `service_account_email` when it
+    has one.
+- `CredentialInfo` gains `refused: tuple[Path, ...] = ()`, the token files whose
+  refresh Google refused on the way to this credential, left out of equality as the
+  other discovery fields are. It also gains a `fallback` property: True when `kind` is
+  not `"oauth"` and either `refused` is not empty or `consent_skipped` is set. That is
+  the case a caller most wants to catch: OAuth was meant, and something else served.
+- `authenticate` keeps returning the credentials object. The info goes to a private
+  registry keyed by the scope set, written by `_credentials` beside its cache so the
+  two have one lifetime.
+
+#### 2. A public reader
+
+```python
+def credentials_used(scopes: list[str] | None = None) -> CredentialInfo | None: ...
+```
+
+- Returns the info recorded for `scopes` (the read-only Drive scope when None), or
+  None when no service has been built with that scope set in this process.
+- Makes no call and starts no authentication.
+- Exported from `gdrives.auth` and described next to `describe_credentials`: one says
+  what will be used, the other what was.
+
+#### 3. Tests
+
+In `tests/test_auth.py`, with the fixtures that module already has (`oauth`,
+`dead_token`, and those beside them):
+
+- Each branch records its kind, identity, and source.
+- A cached token whose refresh raises `RefreshError`, with a service account key
+  present: `credentials_used` reports the service account, `refused` names the token
+  file, `fallback` is True, and `describe_credentials` for the same scopes still says
+  OAuth. This holds outside an announcing block as well as inside one.
+- A refresh that succeeds: OAuth, `refresh` True, `fallback` False.
+- Two scope sets with different credentials are reported apart.
+- Before any service is built, the answer is None.
+- Clearing the credentials cache clears the registry, so tests do not leak into each
+  other. Give the pair one reset the test fixtures call.
+- A `CredentialInfo` built without the new field equals one built before this change.
+
+`gdrives.testing.patch_sheets_service` hands out a fake service without
+authenticating, so `credentials_used` is None under it. Say so in its docstring.
+
+#### 4. Docs
+
+- `README.md`, the authentication section: `credentials_used` beside
+  `describe_credentials`, with the fallback case as the example.
+- `docs/setup-oauth.md` and `docs/setup-service-account.md`: one line each on how a
+  job can check which credential it ran with.
+- `CHANGELOG.md`, `[Unreleased]`: under *Added*.
+
+### Out of scope
+
+- Naming the account behind an OAuth token, which needs a network call.
+- A way to forbid the fallback. `force=True` already makes the credentials OAuth or
+  nothing.
+- A command that prints the answer. `gdrives login` prints the credential the commands
+  will use.
+
+### Order
+
+Steps 1 to 4 in order, one branch and one PR.
