@@ -26,7 +26,8 @@ def _main(
         bool,
         typer.Option(
             "--version",
-            help="Show the version and exit.",
+            "-V",
+            help="Show the installed gdrives version and exit.",
             callback=_version,
             is_eager=True,
         ),

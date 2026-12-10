@@ -32,8 +32,9 @@ DRIVE = {
 
 
 class TestVersion:
-    def test_prints_the_installed_version_and_exits_0(self):
-        result = CliRunner().invoke(cli.app, ["--version"])
+    @pytest.mark.parametrize("flag", ["--version", "-V"])
+    def test_prints_the_installed_version_and_exits_0(self, flag):
+        result = CliRunner().invoke(cli.app, [flag])
         assert result.exit_code == 0
         assert result.output == f"gdrives {version('gdrives')}\n"
 

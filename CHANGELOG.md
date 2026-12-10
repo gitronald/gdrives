@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `gdrives -V` is the short form of `--version`.
+
 ## [0.16.2] - 2026-11-13
 
 ### Changed
