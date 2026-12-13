@@ -1,7 +1,7 @@
 ---
 id: 25
 slug: export-size-limit-fallback
-status: active
+status: implemented
 branch: feature/025-export-size-limit-fallback
 created: 2026-10-02T07:58:06-07:00
 concluded:
@@ -96,3 +96,4 @@ MIME type, re-raises the original `HttpError` unchanged.
   - Any other 403, a file with no link for the format, and a failure of the link download raise as before.
   - Checks: ruff, ruff format, and pyrefly pass. Full suite: 3931 passed, 1 skipped, coverage 100.00%. That run included the repo's live integration tests, which ran against the configured test files because credentials were present. None of them exercises a file over the 10 MB cap, so the fallback itself is verified only with fakes, not against the live API.
   - Plans 022, 024, and 025 each branch from dev. 022 and 025 both edit `export.py` and `revisions.py` (022 moves the retry helper's module), and all three edit `CHANGELOG.md` and `README.md`, so each later merge needs a merge of dev first.
+- **2026-12-13T12:52:05-08:00** — Implemented: 4 commits ahead of `dev`.
