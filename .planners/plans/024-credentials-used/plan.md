@@ -1,10 +1,10 @@
 ---
 id: 24
 slug: credentials-used
-status: implemented
+status: done
 branch: feature/024-credentials-used
 created: 2026-12-07T10:54:40-08:00
-concluded:
+concluded: 2026-12-13T15:37:04-08:00
 pr: https://github.com/gitronald/gdrives/pull/88
 ---
 
@@ -150,3 +150,18 @@ Steps 1 to 4 in order, one branch and one PR.
 - **2026-12-13T15:42:36-08:00** — Full code review of the PR before the close. One point was confirmed.
   - Review follow-up, fixed with a test in `update credentials_used to follow cache hits`: credentials are cached by scopes and `force`, but the record behind `credentials_used` was kept by scopes alone and written only when the cache missed. After `authenticate(S)`, `authenticate(S, force=True)`, and `authenticate(S)` again, the third call returned the cached service-account credentials while `credentials_used(S)` reported OAuth. The record is now kept per cache key, and each call notes which key it served, so `credentials_used` describes the credentials most recently returned for the scopes, cache hit or not. The docstring, README, and changelog say so.
   - Checks: ruff, ruff format, pyrefly, pytest (not integration) 3897 passed, coverage 100%. No credential file was read and no call was made to the API.
+
+## Retrospective
+
+- A record that sits beside a cache has to be kept the way the cache is
+  kept. This one was written inside the cached function and keyed more
+  coarsely than the cache, so it was right on a miss and stale on a hit.
+- The contract was not written down until the review asked what
+  `credentials_used` describes: the last authentication, or the credentials
+  the caller was just handed. Only the second is useful to a caller, and
+  stating it made the fix small.
+- Adding a `force` argument to `credentials_used` would have matched the
+  cache key and moved the bookkeeping to every caller. Noting the key served
+  on each call kept the public function as it was.
+- The record is process-wide, like the cache. Per-thread use is not covered
+  and was not asked for.
