@@ -120,8 +120,6 @@ def _is_transport_failure(error: Exception) -> bool:
     an ``OSError`` whose errno names a timeout or a lost or refused connection,
     and ``httplib2.ServerNotFoundError``.
     """
-    if isinstance(error, HttpError):
-        return False
     if isinstance(
         error,
         (ssl.SSLError, TimeoutError, ConnectionError, httplib2.ServerNotFoundError),
