@@ -1873,6 +1873,23 @@ class TestCredentialsUsed:
         assert (write.kind, write.source) == ("service_account", key)
         assert auth.credentials_used(auth.DOCS_WRITE_SCOPES) is None
 
+    def test_a_cache_hit_reports_the_credentials_it_returned(self, oauth, monkeypatch):
+        monkeypatch.setattr(auth, "_is_interactive", lambda: False)
+        key = self.service_account(oauth)
+        auth.build_drive_service()
+        served = _used()
+        assert (served.kind, served.source, served.fallback) == (
+            "service_account",
+            key,
+            True,
+        )
+        auth.build_drive_service(force=True)
+        forced = _used()
+        assert (forced.kind, forced.fallback) == ("oauth", False)
+        # Served from the unforced cache again: the record follows it
+        auth.build_drive_service()
+        assert _used() == served
+
     def test_the_answer_starts_no_authentication(self, oauth, monkeypatch):
         monkeypatch.setattr(
             auth, "authenticate", lambda *a, **k: pytest.fail("must not authenticate")

@@ -910,19 +910,25 @@ def _credentials(scopes: frozenset[str], force: bool = False):
     finally:
         _tracing.reset(token)
     if trace.used is not None:
-        _used[scopes] = trace.used
+        _used[scopes, force] = trace.used
     return creds
 
 
-# What _credentials authenticated with, by scope set. Written beside its cache
-# and cleared with it (see _forget_credentials), so the two have one lifetime.
-_used: dict[frozenset[str], CredentialInfo] = {}
+# What _credentials authenticated with, by its cache key. Written beside its
+# cache and cleared with it (see _forget_credentials), so the two have one
+# lifetime.
+_used: dict[tuple[frozenset[str], bool], CredentialInfo] = {}
+
+# Which cache key last served each scope set, so a cache hit on an earlier key
+# is what credentials_used() reports. Set by _build_service, hit or not.
+_served_by: dict[frozenset[str], bool] = {}
 
 
 def _forget_credentials() -> None:
     """Drop the cached credentials and the record of what they were."""
     _credentials.cache_clear()
     _used.clear()
+    _served_by.clear()
 
 
 def credentials_used(scopes: list[str] | None = None) -> CredentialInfo | None:
@@ -939,13 +945,17 @@ def credentials_used(scopes: list[str] | None = None) -> CredentialInfo | None:
     Returns the info recorded when ``build_drive_service``,
     ``build_sheets_service``, or ``build_docs_service`` authenticated for
     ``scopes`` (the read-only Drive scope when None) in this process, or None
-    when none has. The answer is by scope set, as the credentials are cached: a
-    read-only service and a write service may have different credentials.
+    when none has. The answer is by scope set: a read-only service and a write
+    service may have different credentials. It describes the credentials most
+    recently returned for ``scopes``, whether that call authenticated or was
+    served from the cache: after a ``force=True`` build, an unforced build that
+    reuses the earlier unforced credentials reports those again.
     Makes no network call and starts no authentication. As in
     describe_credentials(), ``identity`` is None for OAuth, since a token names
     no account locally, and nothing secret is held.
     """
-    return _used.get(frozenset(scopes or SCOPES))
+    key = frozenset(scopes or SCOPES)
+    return _used.get((key, _served_by.get(key, False)))
 
 
 def _build_service(
@@ -954,7 +964,9 @@ def _build_service(
     """Build the ``api``/``version`` client with credentials for ``scopes``."""
     from googleapiclient.discovery import build
 
-    creds = _credentials(frozenset(scopes or SCOPES), force)
+    key = frozenset(scopes or SCOPES)
+    creds = _credentials(key, force)
+    _served_by[key] = force
     return build(api, version, credentials=creds)
 
 

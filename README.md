@@ -229,9 +229,11 @@ alone. `gdrives.auth.credentials_used()` says which one a service was built
 with, once it has been. The two can disagree: a cached OAuth token that looks
 refreshable is described as OAuth, and when Google refuses the refresh the
 service is built with the service account or ADC. `credentials_used(scopes)`
-returns the same `CredentialInfo`, recorded when `build_drive_service`,
-`build_sheets_service`, or `build_docs_service` authenticated for that scope set
-in this process (the read-only Drive scope by default), or `None` when none has.
+returns the same `CredentialInfo` for the credentials the latest
+`build_drive_service`, `build_sheets_service`, or `build_docs_service` call
+returned for that scope set in this process (the read-only Drive scope by
+default), whether it authenticated or was served from the cache, or `None` when
+none has.
 It makes no network call. Its `refused` lists the token files whose refresh was
 refused on the way, and `fallback` is True when OAuth was meant and something
 else served. A job with no terminal can note the identity its writes were made
