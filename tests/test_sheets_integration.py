@@ -43,7 +43,7 @@ from helpers import local_file
 
 import gdrives.auth  # import loads .env (python-dotenv), so a .env-set id is visible
 from gdrives import sheets
-from gdrives.sheets.retry import RATE_LIMIT_STATUSES, with_retry
+from gdrives.retry import RATE_LIMIT_STATUSES, with_retry
 
 pytestmark = pytest.mark.integration
 

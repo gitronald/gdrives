@@ -14,7 +14,7 @@ from googleapiclient.errors import HttpError
 
 from gdrives.files import Service, extract_drive_id
 from gdrives.local import atomic_output, line_ending
-from gdrives.sheets.retry import with_retry
+from gdrives.retry import with_retry
 
 _OOXML = "application/vnd.openxmlformats-officedocument"
 
@@ -169,7 +169,7 @@ def _export_link(service: Service, file_id: str, mime: str) -> str | None:
     request = service.files().get(
         fileId=file_id, fields="exportLinks", supportsAllDrives=True
     )
-    links = request.execute().get("exportLinks") or {}
+    links = with_retry(request.execute).get("exportLinks") or {}
     link = links.get(mime)
     return link if isinstance(link, str) and link else None
 
@@ -191,7 +191,9 @@ def export_file(
     (:func:`set_line_endings`), and is refused without ``newline`` and for any
     other format.
 
-    ``files.export`` is the first attempt. When Drive refuses it because the
+    ``files.export`` is the first attempt: one request that returns the whole
+    content, retried on a 429, a 5xx, or a transport failure
+    (:func:`gdrives.retry.with_retry`). When Drive refuses it because the
     exported content would pass its 10 MB cap (403 ``exportSizeLimitExceeded``),
     the file's ``exportLinks`` entry for the same MIME type is fetched instead,
     after a line on stderr saying so, and the export goes on as usual. Any
@@ -200,8 +202,9 @@ def export_file(
     """
     mime = mime_for_output(output_path)
     check_newline(output_path, newline, newline_cells)
+    request = service.files().export(fileId=file_id, mimeType=mime)
     try:
-        content = service.files().export(fileId=file_id, mimeType=mime).execute()
+        content = with_retry(request.execute)
     except HttpError as e:
         if EXPORT_SIZE_REASON not in _error_reasons(e):
             raise

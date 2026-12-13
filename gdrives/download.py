@@ -38,6 +38,7 @@ import sys
 from collections.abc import Callable
 from os.path import lexists
 from pathlib import Path
+from typing import IO, Any
 
 import typer
 from googleapiclient.errors import HttpError
@@ -55,6 +56,7 @@ from gdrives.files import (
     walk_tree,
 )
 from gdrives.local import atomic_output, printable, safe_filename
+from gdrives.retry import with_retry
 
 # Map Google-native type label -> local extension, derived from the canonical
 # export table (export.NATIVE_EXPORTS) so download and `gdrives export` never drift.
@@ -216,20 +218,68 @@ class LocalNames:
         return path
 
 
+class _WriteFailed(Exception):
+    """An error of the output file's ``write``, kept out of the retry.
+
+    Not an ``OSError``, so :func:`gdrives.retry.with_retry` never counts it
+    as a transport failure, whatever ``error`` is.
+    """
+
+    def __init__(self, error: OSError) -> None:
+        super().__init__(error)
+        self.error = error
+
+
+class _Sink:
+    """The output file as the downloader sees it: ``write`` is all it calls."""
+
+    def __init__(self, fh: IO[bytes]) -> None:
+        self._fh = fh
+
+    def write(self, data: bytes) -> int:
+        try:
+            return self._fh.write(data)
+        except OSError as e:
+            raise _WriteFailed(e) from e
+
+
+def download_media(fh: IO[bytes], request: Any) -> None:
+    """Stream a media request into ``fh``, retrying each chunk that fails to arrive.
+
+    A chunk is retried on a 429, a 5xx, or a transport failure
+    (:func:`gdrives.retry.with_retry`). A failure of ``fh.write`` is never
+    retried and propagates as the error ``write`` raised: the downloader
+    counts a chunk as received before it writes it, so a retry would ask for
+    the next range and the file would silently lose that chunk. A timeout or
+    a broken pipe can come from the output file on a network or synced mount,
+    which is why the two are told apart.
+    """
+    downloader = MediaIoBaseDownload(_Sink(fh), request)
+    done = False
+    while not done:
+        try:
+            _, done = with_retry(downloader.next_chunk)
+        except _WriteFailed as e:
+            raise e.error from None
+
+
 def download_file(service: Service, file_id: str, output_path: str) -> int:
     """Download a binary Drive file to output_path. Returns bytes written.
 
     Streams chunks straight to a private temporary file and renames it into
     place, so memory stays bounded regardless of file size. A failed download
     removes the temporary file and preserves any existing final file.
+
+    Each chunk is retried on a 429, a 5xx, or a transport failure
+    (:func:`gdrives.retry.with_retry`). The downloader advances its position
+    when a chunk arrives, before it is written, so a retried chunk resumes
+    where the last received one ended. A failure to write is therefore never
+    retried (see :func:`download_media`).
     """
     request = service.files().get_media(fileId=file_id, supportsAllDrives=True)
     target = Path(output_path)
     with atomic_output(target) as fh:
-        downloader = MediaIoBaseDownload(fh, request)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
+        download_media(fh, request)
     return target.stat().st_size
 
 
