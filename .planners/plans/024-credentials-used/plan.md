@@ -1,7 +1,7 @@
 ---
 id: 24
 slug: credentials-used
-status: active
+status: implemented
 branch: feature/024-credentials-used
 created: 2026-12-07T10:54:40-08:00
 concluded:
@@ -146,3 +146,4 @@ Steps 1 to 4 in order, one branch and one PR.
   - Checks: ruff, ruff format, and pyrefly pass. Suite without the live tests (`-m "not integration"`): 3896 passed, 43 deselected, coverage 100.00%.
   - A first full run, with the repo's live integration tests included because credentials were present, had 3937 passed and 1 failed: `test_revisions_integration.py::TestSpreadsheetRevisions::test_lists_and_downloads_the_newest_as_xlsx`, where `revisions.get` answered 404 "Revision not found" for a revision `revisions.list` had just returned. Two other full runs were writing to the same test spreadsheet at that moment, which is the likely cause; the test reads revisions and does not touch this change. It was not rerun live.
   - `credentials_used` itself is verified with fakes only, not against live credentials.
+- **2026-12-13T12:52:34-08:00** — Implemented: 4 commits ahead of `dev`.
