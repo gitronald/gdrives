@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `gdrives -V` is the short form of `--version`.
 - `gdrives.auth.credentials_used(scopes)` says which credential a service was built with, where `describe_credentials()` says which one will be. It returns the `CredentialInfo` for the credentials the latest `build_*_service` call returned for that scope set in this process, whether it authenticated or was served from the cache, or None when none has, and makes no network call. `CredentialInfo` gains `refused`, the token files whose refresh Google refused on the way, and `fallback`, True when a service account or Application Default Credentials served where OAuth was meant. A refused refresh is recorded whether or not an `announcing_credentials()` block is open.
 
+### Changed
+
+- The Drive and Docs reads are retried as the Sheets reads are: a 429 or a 5xx up to five attempts, with a wait that doubles. That covers each page of a listing (retried with its own page token), file and drive metadata, an export, each chunk of a download or of a revision download, a document's content, and the conditional format rules read. A failure to write the output file is never retried, since the client counts a chunk as received before it is written and a retry would skip it. A read that failed at once on a transient answer now waits and tries again.
+- A request that fails in transport (a timeout, a dropped or refused connection, a host that does not resolve) is retried up to three attempts, for every call that is safe to repeat: the reads, and the Sheets writes that overwrite a fixed range. The calls that add something (`append_values`, `batch_update_spreadsheet`) do not retry one. `with_retry` takes `transport` and `transport_attempts`.
+- `RetryNotice.status` is None for a wait after a transport failure, and the notice gains `error`, the exception's class name. `print_retry` says `Google API returned 503; ...` where it said `Sheets API returned`, and `Google API request failed (TimeoutError); ...` for a transport failure.
+- Every command says each wait on stderr, where only the Sheets commands did.
+- The retry helper lives in `gdrives.retry`. `gdrives.sheets.retry` and `gdrives.sheets` still export every name they did.
+
 ## [0.16.2] - 2026-11-13
 
 ### Changed

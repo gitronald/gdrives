@@ -110,8 +110,8 @@ class TestListRevisions:
         assert result[0].modified_by == ""
 
     def test_retries_a_transient_500(self, mock_service, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda *_: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda *_: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0)
         mock_service.revisions.return_value.list.return_value.execute.side_effect = [
             http_error(500, "Internal Error"),
             {"revisions": [_revision_data("1")]},
@@ -148,7 +148,7 @@ class TestDownloadBinary:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         out = tmp_path / "out.pdf"
         target = download_revision(mock_service, "FID", "R1", str(out))
         assert target == out
@@ -179,7 +179,7 @@ class TestDownloadBinary:
                 self.fd.write(b"partial")
                 raise OSError("connection dropped")
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FailingDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FailingDownloader)
         out = tmp_path / "out.pdf"
         with pytest.raises(OSError, match="connection dropped"):
             download_revision(mock_service, "FID", "R1", str(out))
@@ -200,7 +200,7 @@ class TestDownloadBinary:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         target = download_revision(mock_service, "FID", "R7", str(tmp_path))
         assert target == tmp_path / "report-R7.pdf"
         assert target.read_bytes() == b"bytes"
@@ -220,7 +220,7 @@ class TestDownloadBinary:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         out = tmp_path / "out"
         out.mkdir()
         target = download_revision(mock_service, "FID", "../../R7", str(out))
@@ -333,8 +333,8 @@ class TestDownloadNativeExport:
     def test_export_link_429_is_retried_then_succeeds(
         self, mock_service, tmp_path, monkeypatch
     ):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda *_: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda *_: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0)
         mock_service.files().get().execute.return_value = make_file(
             "Budget", id="FID", mime=SHEET_MIME
         )
@@ -520,7 +520,7 @@ class TestForbiddenMethodGuard:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         target = download_revision(service, "FID", "R1", str(tmp_path / "out.dat"))
         assert target.read_bytes() == b"bytes"
 

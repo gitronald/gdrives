@@ -16,6 +16,7 @@ import string
 from typing import Any
 
 from gdrives.files import Service
+from gdrives.retry import with_retry
 from gdrives.sheets.a1 import grid_range_to_a1
 from gdrives.sheets.values import batch_update_spreadsheet
 
@@ -90,15 +91,20 @@ def build_formula_rule(
 
 
 def _rule_tabs(service: Service, spreadsheet_id: str) -> list[dict[str, Any]]:
-    """Read every tab's properties and conditional formats in one ``get``."""
-    result = (
-        service.spreadsheets()
-        .get(
-            spreadsheetId=spreadsheet_id,
-            # A narrow mask: the default response carries the whole grid.
-            fields="sheets(properties(sheetId,title),conditionalFormats)",
+    """Read every tab's properties and conditional formats in one ``get``.
+
+    A read, so retried like the value reads (:func:`gdrives.retry.with_retry`).
+    """
+    result = with_retry(
+        lambda: (
+            service.spreadsheets()
+            .get(
+                spreadsheetId=spreadsheet_id,
+                # A narrow mask: the default response carries the whole grid.
+                fields="sheets(properties(sheetId,title),conditionalFormats)",
+            )
+            .execute()
         )
-        .execute()
     )
     return result.get("sheets", [])
 

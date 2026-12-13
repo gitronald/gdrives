@@ -6,6 +6,7 @@ from pathlib import Path
 
 from gdrives.files import Service, extract_drive_id
 from gdrives.local import atomic_output, line_ending
+from gdrives.retry import with_retry
 
 _OOXML = "application/vnd.openxmlformats-officedocument"
 
@@ -123,10 +124,14 @@ def export_file(
     line breaks inside the quoted cells of a ``.csv`` export too
     (:func:`set_line_endings`), and is refused without ``newline`` and for any
     other format.
+
+    The export is one request that returns the whole content, and is retried on
+    a 429, a 5xx, or a transport failure (:func:`gdrives.retry.with_retry`).
     """
     mime = mime_for_output(output_path)
     check_newline(output_path, newline, newline_cells)
-    content = service.files().export(fileId=file_id, mimeType=mime).execute()
+    request = service.files().export(fileId=file_id, mimeType=mime)
+    content = with_retry(request.execute)
     if newline is not None:
         content = set_line_endings(
             content, Path(output_path).suffix, newline, cells=newline_cells
