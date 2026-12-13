@@ -17,6 +17,7 @@ from gdrives.sheets import (
     batch_update_spreadsheet,
     batch_update_values,
     clear_values,
+    list_conditional_rules,
     list_tabs,
     print_retry,
     pull_many,
@@ -290,6 +291,15 @@ class TestWrappersRetry:
     def test_retried_read_returns_the_successful_response(self, no_wait):
         svc = FakeSheetsService(get=[http_error(500, "boom"), {"values": [["a"]]}])
         assert pull_values(svc, "sid", "A1") == [["a"]]
+
+    def test_the_rules_read_retries_a_5xx(self, no_wait):
+        sheets = [{"properties": {"sheetId": 1, "title": "T"}}]
+        svc = FakeSheetsService(
+            meta=[http_error(503, "unavailable"), {"sheets": sheets}]
+        )
+        assert list_conditional_rules(svc, "sid") == []
+        assert [m for m, _ in svc.calls] == ["spreadsheets.get"] * 2
+        assert len(no_wait) == 1
 
     def test_client_error_propagates_without_waiting(self, no_wait):
         svc = FakeSheetsService(get=http_error(404, "not found"))
