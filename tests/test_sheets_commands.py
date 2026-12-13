@@ -152,7 +152,7 @@ class TestAWaitIsAnnounced:
         assert result.stderr == (
             "Spreadsheet ID: SHEET\n"
             + self.LINE
-            + "Sheets API returned 429; retrying in 1s (attempt 2 of 5)\n"
+            + "Google API returned 429; retrying in 1s (attempt 2 of 5)\n"
         )
 
 
@@ -528,8 +528,8 @@ class TestRetryNotices:
         assert result.exit_code == 0
         assert result.stderr == (
             "Spreadsheet ID: SHEET\n"
-            "Sheets API returned 429; retrying in 1s (attempt 2 of 5)\n"
-            "Sheets API returned 503; retrying in 2s (attempt 3 of 5)\n"
+            "Google API returned 429; retrying in 1s (attempt 2 of 5)\n"
+            "Google API returned 503; retrying in 2s (attempt 3 of 5)\n"
         )
         assert "in sync: nothing to write" in result.stdout
 
@@ -559,7 +559,7 @@ class TestRetryNotices:
         for method in ("values.get", "spreadsheets.get"):
             env.grid.fail(method, http_error(429, "rate limited"))
         result = env.invoke(*command)
-        assert "Sheets API returned 429; retrying in 1s (attempt 2 of 5)" in (
+        assert "Google API returned 429; retrying in 1s (attempt 2 of 5)" in (
             result.stderr
         )
 

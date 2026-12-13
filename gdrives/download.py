@@ -53,6 +53,7 @@ from gdrives.files import (
     walk_tree,
 )
 from gdrives.local import atomic_output, printable, safe_filename
+from gdrives.retry import with_retry
 
 # Map Google-native type label -> local extension, derived from the canonical
 # export table (export.NATIVE_EXPORTS) so download and `gdrives export` never drift.
@@ -220,6 +221,11 @@ def download_file(service: Service, file_id: str, output_path: str) -> int:
     Streams chunks straight to a private temporary file and renames it into
     place, so memory stays bounded regardless of file size. A failed download
     removes the temporary file and preserves any existing final file.
+
+    Each chunk is retried on a 429, a 5xx, or a transport failure
+    (:func:`gdrives.retry.with_retry`). The downloader advances its position
+    only once a chunk is written, so a retried chunk resumes where the last
+    complete one ended.
     """
     request = service.files().get_media(fileId=file_id, supportsAllDrives=True)
     target = Path(output_path)
@@ -227,7 +233,7 @@ def download_file(service: Service, file_id: str, output_path: str) -> int:
         downloader = MediaIoBaseDownload(fh, request)
         done = False
         while not done:
-            _, done = downloader.next_chunk()
+            _, done = with_retry(downloader.next_chunk)
     return target.stat().st_size
 
 

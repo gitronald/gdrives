@@ -208,6 +208,7 @@ def append_values(
             .execute()
         ),
         statuses=RATE_LIMIT_STATUSES,
+        transport=False,
     )
 
 
@@ -479,4 +480,5 @@ def batch_update_spreadsheet(
             .execute()
         ),
         statuses=RATE_LIMIT_STATUSES,
+        transport=False,
     )

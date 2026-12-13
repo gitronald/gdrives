@@ -201,8 +201,8 @@ class TestWithRetry:
         assert run(call, statuses=RATE_LIMIT_STATUSES) == ("ok", [1.25])
 
     def test_other_exceptions_propagate_at_once(self):
-        call = Flaky([ConnectionResetError("reset")])
-        with pytest.raises(ConnectionResetError):
+        call = Flaky([KeyError("missing")])
+        with pytest.raises(KeyError):
             with_retry(call, sleep=lambda s: None)
         assert call.calls == 1
 
@@ -305,7 +305,7 @@ class TestPrintRetry:
         captured = capsys.readouterr()
         assert captured.out == ""
         assert captured.err == (
-            "Sheets API returned 429; retrying in 2s (attempt 3 of 5)\n"
+            "Google API returned 429; retrying in 2s (attempt 3 of 5)\n"
         )
 
     def test_retry_notices_with_no_callback_prints_each_wait(self, capsys):
@@ -313,7 +313,7 @@ class TestPrintRetry:
         with retry_notices():
             assert with_retry(flaky, sleep=lambda s: None, jitter=lambda: 0.0) == "ok"
         assert capsys.readouterr().err == (
-            "Sheets API returned 503; retrying in 1s (attempt 2 of 5)\n"
+            "Google API returned 503; retrying in 1s (attempt 2 of 5)\n"
         )
 
     def test_a_callback_given_still_replaces_the_printer(self, capsys):
