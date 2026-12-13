@@ -5,7 +5,7 @@ status: active
 branch: feature/022-retry-drive-reads-and-timeouts
 created: 2026-12-07T10:54:40-08:00
 concluded:
-pr:
+pr: https://github.com/gitronald/gdrives/pull/86
 ---
 
 # Retry Drive reads, and a timeout, as Sheets reads are retried
@@ -155,3 +155,4 @@ Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.
   - Base: `dev` at `36f899e`
   - Worktree: `.worktrees/022-retry-drive-reads-and-timeouts`
   - PR: pending
+- **2026-12-13T12:39:00-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/86
