@@ -5,7 +5,7 @@ status: active
 branch: feature/024-credentials-used
 created: 2026-12-07T10:54:40-08:00
 concluded:
-pr:
+pr: https://github.com/gitronald/gdrives/pull/88
 ---
 
 # Say which credential a service was built with
@@ -138,3 +138,4 @@ Steps 1 to 4 in order, one branch and one PR.
   - Base: `dev` at `c51e9f6`
   - Worktree: `.worktrees/024-credentials-used`
   - PR: pending
+- **2026-12-13T12:52:32-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/88
