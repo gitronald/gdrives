@@ -243,6 +243,30 @@ if info.kind == "service_account" and info.consent_skipped:
     print(f"No terminal for OAuth consent ({info.oauth_client}); using {info}")
 ```
 
+`describe_credentials()` says which credential will be used, from local files
+alone. `gdrives.auth.credentials_used()` says which one a service was built
+with, once it has been. The two can disagree: a cached OAuth token that looks
+refreshable is described as OAuth, and when Google refuses the refresh the
+service is built with the service account or ADC. `credentials_used(scopes)`
+returns the same `CredentialInfo` for the credentials the latest
+`build_drive_service`, `build_sheets_service`, or `build_docs_service` call
+returned for that scope set in this process (the read-only Drive scope by
+default), whether it authenticated or was served from the cache, or `None` when
+none has.
+It makes no network call. Its `refused` lists the token files whose refresh was
+refused on the way, and `fallback` is True when OAuth was meant and something
+else served. A job with no terminal can note the identity its writes were made
+as, or stop:
+
+```python
+from gdrives.auth import SHEETS_WRITE_SCOPES, build_sheets_service, credentials_used
+
+service = build_sheets_service(SHEETS_WRITE_SCOPES)
+used = credentials_used(SHEETS_WRITE_SCOPES)
+if used is not None and used.fallback:
+    raise SystemExit(f"OAuth did not serve ({used.refused}); would write as {used}")
+```
+
 ### List Drive contents
 
 ```bash

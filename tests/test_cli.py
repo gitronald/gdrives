@@ -1003,7 +1003,7 @@ class TestCommandsAnnounceAWait:
         from gdrives import auth
 
         CliRunner().invoke(cli.app, ["show-drives"])
-        auth._credentials.cache_clear()
+        auth._forget_credentials()
         auth.build_drive_service()
         assert capsys.readouterr().err == ""
 
