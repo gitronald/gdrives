@@ -1736,3 +1736,190 @@ class TestNoSecretIsHeld:
         text = repr(info)
         for sentinel in ("SECRET-TOKEN-VALUE", "SECRET-KEY-VALUE", "SECRET-KEY-ID"):
             assert sentinel not in text
+
+
+def _used(scopes: list[str] | None = None) -> auth.CredentialInfo:
+    """What credentials_used reports, which the test expects to be there."""
+    info = auth.credentials_used(scopes)
+    assert info is not None
+    return info
+
+
+class TestCredentialsUsed:
+    """credentials_used says what a service was built with, by scope set."""
+
+    @pytest.fixture(autouse=True)
+    def built(self, monkeypatch, oauth):
+        """Building a service authenticates and stops short of the API client."""
+        monkeypatch.setattr(
+            "googleapiclient.discovery.build", lambda api, version, credentials: api
+        )
+        monkeypatch.setattr(
+            "google.oauth2.service_account.Credentials.from_service_account_file",
+            lambda path, scopes=None: "sa creds",
+        )
+        monkeypatch.setattr(
+            "google.auth.default", lambda scopes=None: (MagicMock(), None)
+        )
+
+    @staticmethod
+    def service_account(oauth) -> Path:
+        key = oauth.dir / "service_account.json"
+        key.write_text('{"client_email": "sa@example.com"}')
+        return key
+
+    def test_none_before_any_service_is_built(self):
+        assert auth.credentials_used() is None
+        assert auth.credentials_used(auth.SHEETS_WRITE_SCOPES) is None
+
+    def test_a_cached_token_that_serves(self, oauth):
+        token = oauth.dir / "gdrives_token.json"
+        grant(token, auth.SCOPES)
+        auth.build_drive_service()
+        used = _used()
+        assert used == auth.CredentialInfo(kind="oauth", source=token)
+        assert (used.refused, used.fallback, used.identity) == ((), False, None)
+
+    def test_a_refresh_that_succeeds(self, oauth):
+        token = oauth.dir / "gdrives_token.json"
+        grant(token, auth.SCOPES)
+        creds = MagicMock(valid=False, expired=True, refresh_token="rt")
+        creds.to_json.return_value = "{}"
+        creds.refresh.side_effect = lambda request: setattr(creds, "valid", True)
+        oauth.tokens["gdrives_token.json"] = creds
+        auth.build_drive_service()
+        used = _used()
+        assert used == auth.CredentialInfo(kind="oauth", refresh=True, source=token)
+        assert not used.fallback and used.refused == ()
+
+    def test_a_consent(self, oauth):
+        auth.build_drive_service()
+        used = _used()
+        secrets = oauth.dir / "gdrives_credentials.json"
+        assert used == auth.CredentialInfo(kind="oauth", consent=True, source=secrets)
+        assert not used.fallback
+
+    def test_a_service_account(self, oauth, monkeypatch):
+        (oauth.dir / "gdrives_credentials.json").unlink()
+        key = self.service_account(oauth)
+        auth.build_drive_service()
+        used = _used()
+        assert used == auth.CredentialInfo(
+            kind="service_account", identity="sa@example.com", source=key
+        )
+        # OAuth was never configured, so nothing stood in for it
+        assert not used.fallback and used.service_account == key
+
+    @pytest.mark.parametrize(
+        ("email", "identity"),
+        [("adc@example.com", "adc@example.com"), ("default", None), (None, None)],
+    )
+    def test_adc(self, oauth, monkeypatch, email, identity):
+        (oauth.dir / "gdrives_credentials.json").unlink()
+        creds = MagicMock(service_account_email=email)
+        monkeypatch.setattr("google.auth.default", lambda scopes=None: (creds, None))
+        auth.build_drive_service()
+        used = _used()
+        assert used == auth.CredentialInfo(kind="adc", identity=identity)
+        assert not used.fallback
+
+    @pytest.mark.parametrize("announcing", [True, False])
+    def test_a_refused_refresh_falls_back_and_says_so(
+        self, oauth, monkeypatch, capsys, announcing
+    ):
+        monkeypatch.setattr(auth, "_is_interactive", lambda: False)
+        token = oauth.dir / "gdrives_token.json"
+        grant(token, auth.SCOPES)
+        oauth.tokens["gdrives_token.json"] = dead_token()
+        key = self.service_account(oauth)
+        # The prediction, from local files alone: the token looks refreshable
+        described = auth.describe_credentials()
+        assert (described.kind, described.refresh) == ("oauth", True)
+        if announcing:
+            with auth.announcing_credentials():
+                auth.build_drive_service()
+        else:
+            auth.build_drive_service()
+        used = _used()
+        assert used == auth.CredentialInfo(
+            kind="service_account", identity="sa@example.com", source=key
+        )
+        assert used.refused == (token,)
+        assert used.fallback
+        assert auth.describe_credentials().kind == "oauth"
+        # Only the announcing block prints; the record is kept either way
+        assert ("was refused" in capsys.readouterr().err) is announcing
+
+    def test_a_skipped_consent_is_a_fallback(self, oauth, monkeypatch):
+        monkeypatch.setattr(auth, "_is_interactive", lambda: False)
+        self.service_account(oauth)
+        auth.build_drive_service()
+        used = _used()
+        assert used.kind == "service_account" and used.consent_skipped
+        assert used.refused == () and used.fallback
+
+    def test_two_scope_sets_are_reported_apart(self, oauth, monkeypatch):
+        monkeypatch.setattr(auth, "_is_interactive", lambda: False)
+        token = oauth.dir / "gdrives_token.json"
+        grant(token, auth.SCOPES)
+        key = self.service_account(oauth)
+        auth.build_drive_service()
+        auth.build_sheets_service(auth.SHEETS_WRITE_SCOPES)
+        assert auth.credentials_used() == auth.CredentialInfo(
+            kind="oauth", source=token
+        )
+        write = auth.credentials_used(auth.SHEETS_WRITE_SCOPES)
+        assert write is not None
+        assert (write.kind, write.source) == ("service_account", key)
+        assert auth.credentials_used(auth.DOCS_WRITE_SCOPES) is None
+
+    def test_the_answer_starts_no_authentication(self, oauth, monkeypatch):
+        monkeypatch.setattr(
+            auth, "authenticate", lambda *a, **k: pytest.fail("must not authenticate")
+        )
+        assert auth.credentials_used() is None
+
+    def test_forgetting_the_credentials_forgets_the_record(self, oauth):
+        grant(oauth.dir / "gdrives_token.json", auth.SCOPES)
+        auth.build_drive_service()
+        assert auth.credentials_used() is not None
+        auth._forget_credentials()
+        assert auth.credentials_used() is None
+        assert auth._credentials.cache_info().currsize == 0
+
+    def test_authenticate_alone_records_nothing(self, oauth):
+        # The record belongs to the services' cache; a direct call has none
+        grant(oauth.dir / "gdrives_token.json", auth.SCOPES)
+        auth.authenticate()
+        assert auth.credentials_used() is None
+
+    def test_a_fake_service_records_nothing(self, monkeypatch):
+        from gdrives.testing import patch_sheets_service
+
+        patch_sheets_service(monkeypatch, object())
+        auth.build_sheets_service()
+        assert auth.credentials_used() is None
+
+
+class TestCredentialInfoRefused:
+    def test_an_info_built_without_the_field_equals_one_with_it(self):
+        before = auth.CredentialInfo(kind="service_account", identity="a@example.com")
+        after = auth.CredentialInfo(
+            kind="service_account",
+            identity="a@example.com",
+            refused=(Path("gdrives_token.json"),),
+        )
+        assert before == after and hash(before) == hash(after)
+        assert before.refused == () and not before.fallback
+
+    @pytest.mark.parametrize(
+        ("info", "fallback"),
+        [
+            (auth.CredentialInfo(kind="oauth", refused=(Path("t"),)), False),
+            (auth.CredentialInfo(kind="adc", refused=(Path("t"),)), True),
+            (auth.CredentialInfo(kind="service_account", consent_skipped=True), True),
+            (auth.CredentialInfo(kind="adc"), False),
+        ],
+    )
+    def test_fallback(self, info, fallback):
+        assert info.fallback is fallback
