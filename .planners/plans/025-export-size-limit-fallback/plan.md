@@ -1,10 +1,10 @@
 ---
 id: 25
 slug: export-size-limit-fallback
-status: implemented
+status: done
 branch: feature/025-export-size-limit-fallback
 created: 2026-10-02T07:58:06-07:00
-concluded:
+concluded: 2026-12-13T15:37:39-08:00
 pr: https://github.com/gitronald/gdrives/pull/87
 ---
 
@@ -101,3 +101,18 @@ MIME type, re-raises the original `HttpError` unchanged.
   - Review follow-up, hardened with tests in `update export size check to read error details`: the size refusal was recognised only from the `errors` list of the error body. The reason is now also read from the entries of `details`, the newer shape of Google's errors, and a malformed body of either shape falls through to the original error. No response in the newer shape was seen; this is a guard.
   - Conscious no-ops: the export-link request has no timeout of its own and holds the body in memory, as it did before this plan when it lived in the revisions module (the service's http object carries a 60 s timeout); and a format with no export link raises the original 403 without listing the formats on offer, as the plan decided.
   - Checks: ruff, ruff format, pyrefly, pytest (not integration) 3896 passed, coverage 100%. No call was made to the API.
+
+## Retrospective
+
+- The fallback already existed for revisions. The work was moving it to
+  where both paths could use it and deciding when the main export path may
+  take it: only on the refusal that names the size limit, so any other 403
+  stays the error it was.
+- Recognising one refusal means reading an error body whose shape the
+  service does not promise. The first version read one shape. The review
+  could not produce the other, and reading both costs a few lines.
+- The link download keeps the whole file in memory. For the sizes that hit
+  the export limit that is tens of megabytes, which is acceptable, and it is
+  the first thing to change if larger exports appear.
+- The fallback has not run against a real oversize file in this work. The
+  tests use made-up responses in the shape the existing revisions tests use.
