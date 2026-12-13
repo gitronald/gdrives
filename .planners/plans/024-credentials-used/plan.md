@@ -139,3 +139,10 @@ Steps 1 to 4 in order, one branch and one PR.
   - Worktree: `.worktrees/024-credentials-used`
   - PR: pending
 - **2026-12-13T12:52:32-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/88
+- **2026-12-13T12:52:32-08:00** — Implemented. `gdrives.auth.credentials_used(scopes=None)` returns the `CredentialInfo` of the credentials last served for a scope set, and `CredentialInfo.refused` lists the credential files that were passed over on the way, with a `fallback` property that is true when there were any.
+
+  - The record is made inside `authenticate`, through a context variable the refusal notices write to, so it is kept whether or not the notices are being printed, and a test that replaces `auth.authenticate` still works.
+  - `_forget_credentials()` clears the cache and the record together; the test fixtures use it.
+  - Checks: ruff, ruff format, and pyrefly pass. Suite without the live tests (`-m "not integration"`): 3896 passed, 43 deselected, coverage 100.00%.
+  - A first full run, with the repo's live integration tests included because credentials were present, had 3937 passed and 1 failed: `test_revisions_integration.py::TestSpreadsheetRevisions::test_lists_and_downloads_the_newest_as_xlsx`, where `revisions.get` answered 404 "Revision not found" for a revision `revisions.list` had just returned. Two other full runs were writing to the same test spreadsheet at that moment, which is the likely cause; the test reads revisions and does not touch this change. It was not rerun live.
+  - `credentials_used` itself is verified with fakes only, not against live credentials.
