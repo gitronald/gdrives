@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `gdrives -V` is the short form of `--version`.
+- `gdrives.auth.credentials_used(scopes)` says which credential a service was built with, where `describe_credentials()` says which one will be. It returns the `CredentialInfo` recorded when a `build_*_service` call authenticated for that scope set in this process, or None when none has, and makes no network call. `CredentialInfo` gains `refused`, the token files whose refresh Google refused on the way, and `fallback`, True when a service account or Application Default Credentials served where OAuth was meant. A refused refresh is recorded whether or not an `announcing_credentials()` block is open.
 
 ## [0.16.2] - 2026-11-13
 

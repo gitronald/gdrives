@@ -66,4 +66,6 @@ The names `gdrives_token*.json` are reserved for the tokens `gdrives` writes. If
 | `documents` | `gdrives_token_documents.json` | (none: the token is used for the run and not saved) |
 | `drive` | `gdrives_token_drive.json` | (none: the token is used for the run and not saved) |
 
+A job can check which credential it ran with: after a service is built, `gdrives.auth.credentials_used(scopes)` returns what served, and its `fallback` is True when the OAuth token's refresh was refused (or no consent could run) and a service account or ADC was used instead.
+
 Scopes: `drive.readonly` (read commands), `spreadsheets` (Sheets write commands: `sheets-update`, `sheets-append`, `sheets-clear`, `sheets-set`, `sheets-add-rule`, `sheets-delete-rule`), `documents` (Docs write commands: `docs-update`, `docs-append`, `docs-replace`, `docs-clear`, `docs-create`), and `drive` (`mv`, `upload`, `sheets-create`).
