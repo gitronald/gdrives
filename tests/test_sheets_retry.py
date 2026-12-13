@@ -8,6 +8,7 @@ wrappers use the defaults, so their tests patch ``time.sleep`` instead.
 import time
 
 import pytest
+from helpers import Flaky
 
 from gdrives.sheets import (
     IDEMPOTENT_STATUSES,
@@ -28,21 +29,6 @@ from gdrives.sheets import (
     with_retry,
 )
 from gdrives.testing import FakeSheetsService, http_error
-
-
-class Flaky:
-    """A call that raises each queued error in turn, then returns ``result``."""
-
-    def __init__(self, errors: list[Exception], result: str = "ok") -> None:
-        self.errors = errors
-        self.result = result
-        self.calls = 0
-
-    def __call__(self) -> str:
-        self.calls += 1
-        if self.errors:
-            raise self.errors.pop(0)
-        return self.result
 
 
 def run(call, **kwargs):

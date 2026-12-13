@@ -14,7 +14,13 @@ from unittest.mock import MagicMock
 import httplib2
 import pytest
 from googleapiclient.http import MediaIoBaseDownload
-from helpers import FOLDER_MIME, FakeDriveFiles, make_file, mock_list_response
+from helpers import (
+    FOLDER_MIME,
+    FakeDriveFiles,
+    Flaky,
+    make_file,
+    mock_list_response,
+)
 
 from gdrives import cli, drives
 from gdrives.docs import pull_document
@@ -33,21 +39,6 @@ def no_wait(monkeypatch):
     monkeypatch.setattr("gdrives.retry.time.sleep", waits.append)
     monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
     return waits
-
-
-class Flaky:
-    """A call that raises each queued error in turn, then returns ``result``."""
-
-    def __init__(self, errors: list[Exception], result: Any = "ok") -> None:
-        self.errors = errors
-        self.result = result
-        self.calls = 0
-
-    def __call__(self) -> Any:
-        self.calls += 1
-        if self.errors:
-            raise self.errors.pop(0)
-        return self.result
 
 
 def run(call, **kwargs):
