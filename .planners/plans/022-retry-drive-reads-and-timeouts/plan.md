@@ -156,3 +156,11 @@ Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.
   - Worktree: `.worktrees/022-retry-drive-reads-and-timeouts`
   - PR: pending
 - **2026-12-13T12:39:00-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/86
+- **2026-12-13T12:39:01-08:00** — Work done, steps 1 to 6 (dev not moved since activation, so no merge of the base).
+  - Step 1 is its own commit. The tests that replaced the sleep by the old module path now name `gdrives.retry`; one test checks the old import paths
+  - Transport failures: the list was read off `googleapiclient.http._retry_request` in the installed client. Beside the four classes the plan names, the client also retries an `OSError` whose errno is a timeout or a lost or refused connection (`ETIMEDOUT`, `EPIPE`, `ECONNABORTED`, `ECONNREFUSED`, `ECONNRESET`), so `with_retry` does too. The wait grows with the retries made so far of either kind
+  - `download_file`: a test runs the real `MediaIoBaseDownload` over a fake transport. A 503 or a timeout on the second chunk asks for the same byte range again and the file comes out whole, so each `next_chunk()` is wrapped and the `num_retries` fallback was not needed
+  - `revisions.py`: its three call sites (`revisions.list`, `revisions.get`, the export-link GET) are reads, so all keep the transport retry
+  - `print_retry` now says `Google API returned ...` for every command, the Sheets ones included; six Sheets command tests asserted the old wording and were updated
+  - Checks: ruff, ruff format, and pyrefly pass. The full suite ran once with 3944 passed and those six wording failures; after the fix the three affected modules pass (131 tests). The full suite was not run again after that one-string change
+  - Not verified against the live API: every test uses fakes
