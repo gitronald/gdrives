@@ -1,11 +1,11 @@
 ---
 id: 24
 slug: credentials-used
-status: active
+status: done
 branch: feature/024-credentials-used
 created: 2026-12-07T10:54:40-08:00
-concluded:
-pr:
+concluded: 2026-12-13T15:37:04-08:00
+pr: https://github.com/gitronald/gdrives/pull/88
 ---
 
 # Say which credential a service was built with
@@ -138,3 +138,30 @@ Steps 1 to 4 in order, one branch and one PR.
   - Base: `dev` at `c51e9f6`
   - Worktree: `.worktrees/024-credentials-used`
   - PR: pending
+- **2026-12-13T12:52:32-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/88
+- **2026-12-13T12:52:32-08:00** — Implemented. `gdrives.auth.credentials_used(scopes=None)` returns the `CredentialInfo` of the credentials last served for a scope set, and `CredentialInfo.refused` lists the credential files that were passed over on the way, with a `fallback` property that is true when there were any.
+
+  - The record is made inside `authenticate`, through a context variable the refusal notices write to, so it is kept whether or not the notices are being printed, and a test that replaces `auth.authenticate` still works.
+  - `_forget_credentials()` clears the cache and the record together; the test fixtures use it.
+  - Checks: ruff, ruff format, and pyrefly pass. Suite without the live tests (`-m "not integration"`): 3896 passed, 43 deselected, coverage 100.00%.
+  - A first full run, with the repo's live integration tests included because credentials were present, had 3937 passed and 1 failed: `test_revisions_integration.py::TestSpreadsheetRevisions::test_lists_and_downloads_the_newest_as_xlsx`, where `revisions.get` answered 404 "Revision not found" for a revision `revisions.list` had just returned. Two other full runs were writing to the same test spreadsheet at that moment, which is the likely cause; the test reads revisions and does not touch this change. It was not rerun live.
+  - `credentials_used` itself is verified with fakes only, not against live credentials.
+- **2026-12-13T12:52:34-08:00** — Implemented: 4 commits ahead of `dev`.
+- **2026-12-13T15:42:36-08:00** — Full code review of the PR before the close. One point was confirmed.
+  - Review follow-up, fixed with a test in `update credentials_used to follow cache hits`: credentials are cached by scopes and `force`, but the record behind `credentials_used` was kept by scopes alone and written only when the cache missed. After `authenticate(S)`, `authenticate(S, force=True)`, and `authenticate(S)` again, the third call returned the cached service-account credentials while `credentials_used(S)` reported OAuth. The record is now kept per cache key, and each call notes which key it served, so `credentials_used` describes the credentials most recently returned for the scopes, cache hit or not. The docstring, README, and changelog say so.
+  - Checks: ruff, ruff format, pyrefly, pytest (not integration) 3897 passed, coverage 100%. No credential file was read and no call was made to the API.
+
+## Retrospective
+
+- A record that sits beside a cache has to be kept the way the cache is
+  kept. This one was written inside the cached function and keyed more
+  coarsely than the cache, so it was right on a miss and stale on a hit.
+- The contract was not written down until the review asked what
+  `credentials_used` describes: the last authentication, or the credentials
+  the caller was just handed. Only the second is useful to a caller, and
+  stating it made the fix small.
+- Adding a `force` argument to `credentials_used` would have matched the
+  cache key and moved the bookkeeping to every caller. Noting the key served
+  on each call kept the public function as it was.
+- The record is process-wide, like the cache. Per-thread use is not covered
+  and was not asked for.
