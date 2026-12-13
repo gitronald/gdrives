@@ -15,6 +15,21 @@ import pytest
 from gdrives.testing import http_error
 
 
+class Flaky:
+    """A call that raises each queued error in turn, then returns ``result``."""
+
+    def __init__(self, errors: list[Exception], result: Any = "ok") -> None:
+        self.errors = errors
+        self.result = result
+        self.calls = 0
+
+    def __call__(self) -> Any:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return self.result
+
+
 def local_file(tab: Any) -> Path:
     """A tab's local file, which a tab loaded from a config always has."""
     assert tab.local is not None

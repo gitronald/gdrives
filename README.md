@@ -40,10 +40,11 @@ gdrives/
 ├── mv.py        # Rename and move files and folders (Drive API files.update)
 ├── upload.py    # Upload a local file, replacing a file of its name in place
 ├── local.py     # Local output: atomic writes, CSV formula escaping, terminal-safe names
+├── retry.py     # Retry with exponential backoff and jitter, for every API read
 ├── testing.py   # Fakes of the Sheets API for a caller's tests (FakeSheetGrid, FakeSheetsService)
 ├── sheets/      # Google Sheets: cell ranges, rules, and keyed sync (Sheets API v4)
 │   ├── values.py     # spreadsheets.values.* wrappers, render options, and tab lookups
-│   ├── retry.py      # Retry with exponential backoff and jitter
+│   ├── retry.py      # The names of gdrives/retry.py, under their earlier path
 │   ├── cells.py      # Canonical cell strings, column types, row keys, and schema checks
 │   ├── a1.py         # A1 notation and GridRange conversion
 │   ├── match.py      # Keyed row updates (find_rows, set_by_match)
@@ -180,6 +181,24 @@ Run `gdrives show-drives` once to populate the drive-name cache
 `upload`, and the `sheets-*` and `docs-*` commands) resolves it against the
 cache.
 `gdrives --version` prints the installed version, which `gdrives.__version__` holds.
+
+**Retries.** A read the API answers with a 429 or a 5xx is sent again after a
+wait that doubles each time, up to five attempts. That covers listings (each
+page on its own), metadata, exports, each chunk of a download or of a
+revision download, a document's content, and the Sheets reads, the
+conditional format rules read among them. A failure to write the output file
+is never retried. A request that fails in transport (a timeout, a
+dropped or refused connection, a host that does not resolve) is retried too, up
+to three attempts. Writes that overwrite a fixed range are retried the same
+way; a call that adds something is retried on a 429 only, and `mv`, the Docs
+writes, and document creation are not retried. An upload retries its own
+chunks. Each wait is said on stderr, so a command that backs off does not look
+hung:
+
+```
+Google API returned 503; retrying in 2s (attempt 2 of 5)
+Google API request failed (TimeoutError); retrying in 2s (attempt 2 of 3)
+```
 
 ### Log in
 

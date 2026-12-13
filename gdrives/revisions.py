@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from googleapiclient.errors import HttpError
-from googleapiclient.http import MediaIoBaseDownload
 
+from gdrives.download import download_media
 from gdrives.export import NATIVE_EXPORTS
 from gdrives.files import GOOGLE_MIME_TYPES, Service, get_file_metadata, is_native
 from gdrives.local import atomic_output, safe_filename
-from gdrives.sheets.retry import with_retry
+from gdrives.retry import with_retry
 
 # revisions.list's largest page.
 PAGE_SIZE = 1000
@@ -111,9 +111,9 @@ def _revision_from_api(data: dict[str, Any]) -> Revision:
 def list_revisions(service: Service, file_id: str) -> list[Revision]:
     """Page through every revision of a file, oldest first, as the API returns them.
 
-    Retried on 429 and 5xx (see :func:`gdrives.sheets.retry.with_retry`'s
-    default statuses): the call is idempotent, and a live run has hit one
-    transient 500 that succeeded on retry.
+    Retried on 429 and 5xx and on a transport failure (see
+    :func:`gdrives.retry.with_retry`'s defaults): the call is idempotent, and a
+    live run has hit one transient 500 that succeeded on retry.
     """
     revisions: list[Revision] = []
     page_token: str | None = None
@@ -254,10 +254,7 @@ def download_revision(
     target = _target_path(output, stem, revision_id, ext)
     request = service.revisions().get_media(fileId=file_id, revisionId=revision_id)
     with atomic_output(target) as fh:
-        downloader = MediaIoBaseDownload(fh, request)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
+        download_media(fh, request)
     return target
 
 
