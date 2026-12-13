@@ -1,7 +1,7 @@
 ---
 id: 22
 slug: retry-drive-reads-and-timeouts
-status: active
+status: implemented
 branch: feature/022-retry-drive-reads-and-timeouts
 created: 2026-12-07T10:54:40-08:00
 concluded:
@@ -164,3 +164,4 @@ Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.
   - `print_retry` now says `Google API returned ...` for every command, the Sheets ones included; six Sheets command tests asserted the old wording and were updated
   - Checks: ruff, ruff format, and pyrefly pass. The full suite ran once with 3944 passed and those six wording failures; after the fix the three affected modules pass (131 tests). The full suite was not run again after that one-string change
   - Not verified against the live API: every test uses fakes
+- **2026-12-13T12:39:03-08:00** — Implemented: 5 commits ahead of `dev`.
