@@ -165,3 +165,4 @@ Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.
   - Checks: ruff, ruff format, and pyrefly pass. The full suite ran once with 3944 passed and those six wording failures; after the fix the three affected modules pass (131 tests). The full suite was not run again after that one-string change
   - Not verified against the live API: every test uses fakes
 - **2026-12-13T12:39:03-08:00** — Implemented: 5 commits ahead of `dev`.
+- **2026-12-13T12:48:11-08:00** — Correction to the entry above: the full suite was rerun after the wording fix. At that commit 3950 tests passed and 1 was skipped (the live test), but coverage was 99.98%, under the required 100%: one branch in `_is_transport_failure` could not be reached, since `with_retry` handles an `HttpError` before it asks. That branch is removed. Rerun: 3950 passed, 1 skipped, coverage 100.00%; ruff, ruff format, and pyrefly pass.
