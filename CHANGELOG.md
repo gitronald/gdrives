@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Every command says each wait on stderr, where only the Sheets commands did.
 - The retry helper lives in `gdrives.retry`. `gdrives.sheets.retry` and `gdrives.sheets` still export every name they did.
 
+### Fixed
+
+- `gdrives export` and `gdrives download` fetch a Doc, Sheet, or Slides whose export passes Drive's 10 MB `files.export` cap, where both failed with a 403 (`exportSizeLimitExceeded`). When Drive refuses on size, `export_file` reads the file's `exportLinks` and fetches the link for the same format, after a line on stderr saying so. Any other error is raised as before, and so is the size refusal for a file that offers no link for the format. `gdrives.export.fetch_export_link` is the fetcher, which the revision download shares.
+
 ## [0.16.2] - 2026-11-13
 
 ### Changed

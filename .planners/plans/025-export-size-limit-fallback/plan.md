@@ -1,11 +1,11 @@
 ---
 id: 25
 slug: export-size-limit-fallback
-status: active
+status: done
 branch: feature/025-export-size-limit-fallback
 created: 2026-10-02T07:58:06-07:00
-concluded:
-pr:
+concluded: 2026-12-13T15:37:39-08:00
+pr: https://github.com/gitronald/gdrives/pull/87
 ---
 
 # Fall back to exportLinks when a native file exceeds the export size limit
@@ -89,3 +89,30 @@ MIME type, re-raises the original `HttpError` unchanged.
   - Base: `dev` at `00ea8e8`
   - Worktree: `.worktrees/025-export-size-limit-fallback`
   - PR: pending
+- **2026-12-13T12:52:03-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/87
+- **2026-12-13T12:52:03-08:00** — Implemented. `export_file` catches the `exportSizeLimitExceeded` refusal from `files.export`, reads the file's `exportLinks`, and downloads through the link for the same format, with one stderr line saying so. `fetch_export_link` moved from `gdrives/revisions.py` to `gdrives/export.py` and is public; `revisions.py` imports it.
+
+  - The move and the fallback are in one commit, not two as the plan's order has it: both are in `export.py` and the move alone has no caller there.
+  - Any other 403, a file with no link for the format, and a failure of the link download raise as before.
+  - Checks: ruff, ruff format, and pyrefly pass. Full suite: 3931 passed, 1 skipped, coverage 100.00%. That run included the repo's live integration tests, which ran against the configured test files because credentials were present. None of them exercises a file over the 10 MB cap, so the fallback itself is verified only with fakes, not against the live API.
+  - Plans 022, 024, and 025 each branch from dev. 022 and 025 both edit `export.py` and `revisions.py` (022 moves the retry helper's module), and all three edit `CHANGELOG.md` and `README.md`, so each later merge needs a merge of dev first.
+- **2026-12-13T12:52:05-08:00** — Implemented: 4 commits ahead of `dev`.
+- **2026-12-13T15:42:39-08:00** — Full code review of the PR before the close. Three points were raised; one led to a change.
+  - Review follow-up, hardened with tests in `update export size check to read error details`: the size refusal was recognised only from the `errors` list of the error body. The reason is now also read from the entries of `details`, the newer shape of Google's errors, and a malformed body of either shape falls through to the original error. No response in the newer shape was seen; this is a guard.
+  - Conscious no-ops: the export-link request has no timeout of its own and holds the body in memory, as it did before this plan when it lived in the revisions module (the service's http object carries a 60 s timeout); and a format with no export link raises the original 403 without listing the formats on offer, as the plan decided.
+  - Checks: ruff, ruff format, pyrefly, pytest (not integration) 3896 passed, coverage 100%. No call was made to the API.
+
+## Retrospective
+
+- The fallback already existed for revisions. The work was moving it to
+  where both paths could use it and deciding when the main export path may
+  take it: only on the refusal that names the size limit, so any other 403
+  stays the error it was.
+- Recognising one refusal means reading an error body whose shape the
+  service does not promise. The first version read one shape. The review
+  could not produce the other, and reading both costs a few lines.
+- The link download keeps the whole file in memory. For the sizes that hit
+  the export limit that is tens of megabytes, which is acceptable, and it is
+  the first thing to change if larger exports appear.
+- The fallback has not run against a real oversize file in this work. The
+  tests use made-up responses in the shape the existing revisions tests use.
