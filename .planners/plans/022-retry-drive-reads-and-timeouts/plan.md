@@ -1,8 +1,8 @@
 ---
 id: 22
 slug: retry-drive-reads-and-timeouts
-status: draft
-branch:
+status: active
+branch: feature/022-retry-drive-reads-and-timeouts
 created: 2026-12-07T10:54:40-08:00
 concluded:
 pr:
@@ -147,3 +147,11 @@ No test sleeps: each passes `sleep` or replaces it, as the retry tests do today.
 ### Order
 
 Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.
+
+## Log
+
+- **2026-12-13T12:27:35-08:00** — Activated.
+  - Branch: `feature/022-retry-drive-reads-and-timeouts`
+  - Base: `dev` at `36f899e`
+  - Worktree: `.worktrees/022-retry-drive-reads-and-timeouts`
+  - PR: pending
