@@ -184,8 +184,10 @@ cache.
 
 **Retries.** A read the API answers with a 429 or a 5xx is sent again after a
 wait that doubles each time, up to five attempts. That covers listings (each
-page on its own), metadata, exports, each chunk of a download, a document's
-content, and the Sheets reads. A request that fails in transport (a timeout, a
+page on its own), metadata, exports, each chunk of a download or of a
+revision download, a document's content, and the Sheets reads, the
+conditional format rules read among them. A failure to write the output file
+is never retried. A request that fails in transport (a timeout, a
 dropped or refused connection, a host that does not resolve) is retried too, up
 to three attempts. Writes that overwrite a fixed range are retried the same
 way; a call that adds something is retried on a 429 only, and `mv`, the Docs
