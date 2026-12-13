@@ -1,11 +1,20 @@
-"""Export a Google Doc, Sheet, or Slides to Office/text formats via the Drive API."""
+"""Export a Google Doc, Sheet, or Slides to Office/text formats via the Drive API.
 
+``files.export`` caps the exported content at 10 MB. A file past the cap is
+fetched through its ``exportLinks`` entry instead, which has no such cap (see
+:func:`export_file`).
+"""
+
+import json
 import re
 import sys
 from pathlib import Path
 
+from googleapiclient.errors import HttpError
+
 from gdrives.files import Service, extract_drive_id
 from gdrives.local import atomic_output, line_ending
+from gdrives.sheets.retry import with_retry
 
 _OOXML = "application/vnd.openxmlformats-officedocument"
 
@@ -107,6 +116,55 @@ def check_newline(output_path: str, newline: str | None, cells: bool = False) ->
         raise ValueError(f"newline_cells applies to a .csv export, not {suffix!r}")
 
 
+# The reason Drive gives when the exported content would pass files.export's cap.
+EXPORT_SIZE_REASON = "exportSizeLimitExceeded"
+
+
+def fetch_export_link(service: Service, link: str) -> bytes:
+    """GET an export link, checking the status: a 429 or 401 body is HTML, never bytes.
+
+    An export link is an entry of a file's (or a revision's) ``exportLinks``,
+    fetched with the service's own credentials. Retried on 429 and 5xx, since
+    export links are rate limited separately from the rest of the API and have
+    been seen to answer a burst of fetches with a 429. Any other non-200 status
+    raises a clear `HttpError` naming it, and its (HTML) body is never returned.
+    """
+
+    def attempt() -> bytes:
+        response, content = service._http.request(link, "GET")
+        if response.status != 200:
+            raise HttpError(response, content, uri=link)
+        return content
+
+    return with_retry(attempt)
+
+
+def _error_reasons(error: HttpError) -> set[str]:
+    """The ``reason`` of each error in an API error body, or none if it has none."""
+    try:
+        body = json.loads(error.content)
+        errors = body["error"]["errors"]
+    except (ValueError, TypeError, KeyError):
+        return set()
+    if not isinstance(errors, list):
+        return set()
+    return {
+        item["reason"]
+        for item in errors
+        if isinstance(item, dict) and isinstance(item.get("reason"), str)
+    }
+
+
+def _export_link(service: Service, file_id: str, mime: str) -> str | None:
+    """The file's export link for ``mime``, or None when it offers none."""
+    request = service.files().get(
+        fileId=file_id, fields="exportLinks", supportsAllDrives=True
+    )
+    links = request.execute().get("exportLinks") or {}
+    link = links.get(mime)
+    return link if isinstance(link, str) and link else None
+
+
 def export_file(
     service: Service,
     file_id: str,
@@ -123,10 +181,30 @@ def export_file(
     line breaks inside the quoted cells of a ``.csv`` export too
     (:func:`set_line_endings`), and is refused without ``newline`` and for any
     other format.
+
+    ``files.export`` is the first attempt. When Drive refuses it because the
+    exported content would pass its 10 MB cap (403 ``exportSizeLimitExceeded``),
+    the file's ``exportLinks`` entry for the same MIME type is fetched instead,
+    after a line on stderr saying so, and the export goes on as usual. Any
+    other error is raised as it came, and so is the size refusal when the file
+    offers no link for that type.
     """
     mime = mime_for_output(output_path)
     check_newline(output_path, newline, newline_cells)
-    content = service.files().export(fileId=file_id, mimeType=mime).execute()
+    try:
+        content = service.files().export(fileId=file_id, mimeType=mime).execute()
+    except HttpError as e:
+        if EXPORT_SIZE_REASON not in _error_reasons(e):
+            raise
+        link = _export_link(service, file_id, mime)
+        if link is None:
+            raise e from None
+        print(
+            "Too large for files.export (over 10 MB); downloading through the "
+            f"file's export link instead: {output_path}",
+            file=sys.stderr,
+        )
+        content = fetch_export_link(service, link)
     if newline is not None:
         content = set_line_endings(
             content, Path(output_path).suffix, newline, cells=newline_cells

@@ -8,7 +8,8 @@ Recurses by default to unlimited depth; pass depth=N (CLI: --depth N) to cap.
 Depth semantics match `gdrives ls`: depth=1 means flat (current folder only),
 depth=2 includes one level of subfolders, and so on. Binary files download
 directly. Google-native files (Docs, Sheets, Slides) auto-export to
-.docx/.xlsx/.pptx; other native types (Forms, Drawings, etc.) are skipped
+.docx/.xlsx/.pptx, one past the export size cap through its export link
+(see gdrives.export.export_file); other native types (Forms, Drawings, etc.) are skipped
 with a warning.
 
 Filename collisions
@@ -24,9 +25,10 @@ by us.
 
 Failures and reruns
 -------------------
-One entry that fails (a Doc too large to export, a download-restricted file,
-a name the local filesystem rejects) does not stop a folder download: the rest
-still download, and the failures are listed at the end with a non-zero exit.
+One entry that fails (a download-restricted file, a native file Drive will
+not export, a name the local filesystem rejects) does not stop a folder
+download: the rest still download, and the failures are listed at the end
+with a non-zero exit.
 Rerunning with ``skip_existing`` (CLI: --skip-existing) maps every entry to
 the path the first run gave it and skips the ones already there, so only what
 is missing is fetched again instead of being saved a second time as ' (1)'.

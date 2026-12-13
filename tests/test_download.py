@@ -1,8 +1,10 @@
 """Tests for gdrives.download — single-file and folder downloads."""
 
+import json
 from pathlib import Path
 
 import pytest
+from googleapiclient.errors import HttpError
 from helpers import make_file, make_folder, make_gdoc, make_gslides
 
 from gdrives.download import (
@@ -19,6 +21,7 @@ from gdrives.download import (
     summarize,
     unique_path,
 )
+from gdrives.export import NATIVE_EXPORTS
 from gdrives.files import WalkItem, walk_tree
 from gdrives.testing import http_error
 
@@ -659,6 +662,27 @@ def _fake_io(monkeypatch, fetched, fail=()):
 
     monkeypatch.setattr("gdrives.download.download_file", download_file)
     monkeypatch.setattr("gdrives.download.export_file", export_file)
+
+
+def test_a_native_file_over_the_export_cap_downloads(mock_service, tmp_path, capsys):
+    """download goes through export_file, so the size fallback serves it too."""
+    body = {"error": {"errors": [{"reason": "exportSizeLimitExceeded"}]}}
+
+    class _Resp:
+        def __init__(self, status: int) -> None:
+            self.status = status
+            self.reason = "Forbidden"
+
+    mock_service.files().export().execute.side_effect = HttpError(
+        _Resp(403), json.dumps(body).encode()
+    )
+    docx = NATIVE_EXPORTS["gdoc"][1]
+    mock_service.files().get().execute.return_value = {"exportLinks": {docx: "L"}}
+    mock_service._http.request.return_value = (_Resp(200), b"big docx")
+    items = [_item(make_gdoc("Big", id="BIG"))]
+    assert download_walk(mock_service, items, str(tmp_path)) == []
+    assert (tmp_path / "Big.docx").read_bytes() == b"big docx"
+    assert "export link instead" in capsys.readouterr().err
 
 
 def _tree():

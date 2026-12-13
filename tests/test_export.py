@@ -2,10 +2,13 @@
 
 import csv
 import io
+import json
 import random
 import re
+from typing import Any
 
 import pytest
+from googleapiclient.errors import HttpError
 
 from gdrives.export import (
     EXPORT_MIME_TYPES,
@@ -150,6 +153,120 @@ CELL_CASES = {
     "mixed endings": b"a,b\n1,2\r\n3,4\n",
     "wide": b'"a,b","c\nd",e\r\n',
 }
+
+
+class _Resp:
+    def __init__(self, status: int) -> None:
+        self.status = status
+        self.reason = "reason"
+
+
+def api_error(status: int, reason: str | None, body: Any = None) -> HttpError:
+    """The HttpError Drive raises, its body naming ``reason`` as the API does."""
+    if body is None:
+        errors = [{"domain": "global", "reason": reason, "message": "refused"}]
+        body = {"error": {"code": status, "message": "refused", "errors": errors}}
+    content = body if isinstance(body, bytes) else json.dumps(body).encode()
+    return HttpError(_Resp(status), content)
+
+
+TOO_LARGE = "exportSizeLimitExceeded"
+LINK = "https://docs.example.invalid/export?format=docx"
+
+
+class TestExportSizeLimitFallback:
+    """Past files.export's 10 MB cap, the file's export link is fetched instead."""
+
+    @staticmethod
+    def too_large(mock_service, links: Any, fetched: bytes = b"big-bytes") -> None:
+        mock_service.files().export().execute.side_effect = api_error(403, TOO_LARGE)
+        mock_service.files().get().execute.return_value = links
+        mock_service._http.request.return_value = (_Resp(200), fetched)
+
+    def test_the_link_for_the_chosen_mime_is_fetched(
+        self, mock_service, tmp_path, capsys
+    ):
+        out = tmp_path / "big.docx"
+        self.too_large(mock_service, {"exportLinks": {DOCX_MIME: LINK, CSV_MIME: "x"}})
+        export_file(mock_service, "fid", str(out))
+        mock_service.files().get.assert_called_with(
+            fileId="fid", fields="exportLinks", supportsAllDrives=True
+        )
+        mock_service._http.request.assert_called_once_with(LINK, "GET")
+        assert out.read_bytes() == b"big-bytes"
+        captured = capsys.readouterr()
+        assert captured.out == f"Exported to {out} (9 bytes)\n"
+        assert captured.err == (
+            "Too large for files.export (over 10 MB); downloading through the "
+            f"file's export link instead: {out}\n"
+        )
+
+    def test_newline_still_applies_to_a_text_export_from_the_link(
+        self, mock_service, tmp_path
+    ):
+        out = tmp_path / "big.csv"
+        self.too_large(
+            mock_service, {"exportLinks": {CSV_MIME: LINK}}, b"a,b\r\n1,2\r\n"
+        )
+        export_file(mock_service, "fid", str(out), newline="lf")
+        assert out.read_bytes() == b"a,b\n1,2\n"
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            api_error(403, "cannotExportFile"),
+            api_error(403, None, body=b"<html>Forbidden</html>"),
+            api_error(403, None, body={"error": {"message": "no errors list"}}),
+            api_error(403, None, body={"error": {"errors": "not a list"}}),
+            api_error(403, None, body={"error": {"errors": ["text", {"reason": 5}]}}),
+            api_error(500, "backendError"),
+        ],
+        ids=["other-403", "html", "no-errors", "not-a-list", "odd-items", "500"],
+    )
+    def test_another_error_is_raised_without_a_files_get(
+        self, mock_service, tmp_path, error
+    ):
+        out = tmp_path / "doc.docx"
+        mock_service.files().export().execute.side_effect = error
+        mock_service.files().get.reset_mock()
+        with pytest.raises(HttpError) as raised:
+            export_file(mock_service, "fid", str(out))
+        assert raised.value is error
+        mock_service.files().get.assert_not_called()
+        mock_service._http.request.assert_not_called()
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        "links",
+        [
+            {"exportLinks": {CSV_MIME: LINK}},
+            {"exportLinks": {DOCX_MIME: ""}},
+            {"exportLinks": None},
+            {},
+        ],
+        ids=["other-mime", "empty-link", "null", "absent"],
+    )
+    def test_no_link_for_the_mime_raises_the_original_error(
+        self, mock_service, tmp_path, capsys, links
+    ):
+        out = tmp_path / "big.docx"
+        self.too_large(mock_service, links)
+        original = mock_service.files().export().execute.side_effect
+        with pytest.raises(HttpError) as raised:
+            export_file(mock_service, "fid", str(out))
+        assert raised.value is original
+        mock_service._http.request.assert_not_called()
+        assert not out.exists()
+        assert capsys.readouterr().err == ""
+
+    def test_a_link_that_fails_raises_its_own_error(self, mock_service, tmp_path):
+        out = tmp_path / "big.docx"
+        self.too_large(mock_service, {"exportLinks": {DOCX_MIME: LINK}})
+        mock_service._http.request.return_value = (_Resp(401), b"<html>Sign in</html>")
+        with pytest.raises(HttpError) as raised:
+            export_file(mock_service, "fid", str(out))
+        assert raised.value.resp.status == 401
+        assert not out.exists()
 
 
 def cells(data: bytes) -> list[list[str]]:
