@@ -4,9 +4,9 @@
 |---|---|---|---|---|
 | 025 | [Fall back to exportLinks when a native file exceeds the export size limit](plans/025-export-size-limit-fallback/plan.md) | active | — | — |
 | 024 | [Say which credential a service was built with](plans/024-credentials-used/plan.md) | active | — | — |
-| 022 | [Retry Drive reads, and a timeout, as Sheets reads are retried](plans/022-retry-drive-reads-and-timeouts/plan.md) | implemented | — | [#86](https://github.com/gitronald/gdrives/pull/86) |
 | 023 | [List a folder tree in fewer requests](plans/023-folder-tree-fewer-requests/plan.md) | draft | — | — |
 | 004 | [Narrow the mv command's OAuth scope to drive.metadata](plans/004-narrow-mv-drive-scope/plan.md) | draft | — | — |
+| 022 | [Retry Drive reads, and a timeout, as Sheets reads are retried](plans/022-retry-drive-reads-and-timeouts/plan.md) | done | 2026-12-13 15:39 PT | [#86](https://github.com/gitronald/gdrives/pull/86) |
 | 021 | [Upgrade to proj-template v0.11.2](plans/021-template-upgrade/plan.md) | done | 2026-10-18 17:40 PT | [#70](https://github.com/gitronald/gdrives/pull/70) |
 | 020 | [Publish the preview hint and the test fakes, and tighten small schema, link, and export edges](plans/020-caller-seams-and-fakes/plan.md) | done | 2026-09-29 13:23 PT | [#65](https://github.com/gitronald/gdrives/pull/65) |
 | 019 | [Remove the glue callers still write around gdrives.sheets](plans/019-caller-glue-followups/plan.md) | done | 2026-09-29 09:50 PT | [#63](https://github.com/gitronald/gdrives/pull/63) |

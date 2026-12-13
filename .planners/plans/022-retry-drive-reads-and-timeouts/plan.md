@@ -1,10 +1,10 @@
 ---
 id: 22
 slug: retry-drive-reads-and-timeouts
-status: implemented
+status: done
 branch: feature/022-retry-drive-reads-and-timeouts
 created: 2026-12-07T10:54:40-08:00
-concluded:
+concluded: 2026-12-13T15:39:00-08:00
 pr: https://github.com/gitronald/gdrives/pull/86
 ---
 
@@ -172,3 +172,22 @@ Steps 1 to 6 in order, one branch and one PR. Step 1 is its own commit.
   - Also fixed: the conditional format rules read was the one Sheets read outside `with_retry` (`retry the conditional format rules read`, with a test); the `list_revisions` docstring names the transport retry; and the `Flaky` test double lives once in the shared test helpers.
   - Conscious no-ops: every `ssl.SSLError` is retried, a failed certificate check included, as the client's own list does; and the transport retry sits on top of httplib2's own connection retry, so a refused connection is tried more times than the notice counts.
   - Checks: ruff, ruff format, pyrefly, pytest (not integration) 3916 passed, coverage 100%. No call was made to the API.
+
+## Retrospective
+
+- "Safe to repeat" was decided per request, and that was right for the
+  reads. It was wrong for the download loop, where the thing repeated is not
+  a request but a step of a stateful object that moves its position before
+  it writes. The retry wrapped a call whose failure could come from the
+  local file as well as the network.
+- The review found it by reading the client's source for the order of two
+  statements. A retry around someone else's method needs that reading before
+  it is written, not after.
+- Two copies of the chunk loop had already drifted by the time the retry was
+  added to one of them. Sharing the loop fixed the missed call and removed
+  the place the next miss would have happened.
+- The plan listed its call sites in a table, and the two reads it missed
+  were the two not in the table. A grep for every `.execute(` and every
+  `next_chunk` gives the full list; the table should have been made from it.
+- Nothing here was run against the API. The write-failure case in
+  particular is shown with a fake file object, not a real mount.
