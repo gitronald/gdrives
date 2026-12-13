@@ -1,8 +1,8 @@
 ---
 id: 24
 slug: credentials-used
-status: draft
-branch:
+status: active
+branch: feature/024-credentials-used
 created: 2026-12-07T10:54:40-08:00
 concluded:
 pr:
@@ -130,3 +130,11 @@ authenticating, so `credentials_used` is None under it. Say so in its docstring.
 ### Order
 
 Steps 1 to 4 in order, one branch and one PR.
+
+## Log
+
+- **2026-12-13T12:39:16-08:00** — Activated.
+  - Branch: `feature/024-credentials-used`
+  - Base: `dev` at `c51e9f6`
+  - Worktree: `.worktrees/024-credentials-used`
+  - PR: pending
