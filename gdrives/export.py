@@ -140,19 +140,28 @@ def fetch_export_link(service: Service, link: str) -> bytes:
 
 
 def _error_reasons(error: HttpError) -> set[str]:
-    """The ``reason`` of each error in an API error body, or none if it has none."""
+    """The ``reason`` of each entry in an API error body, or none if it has none.
+
+    Drive's older error shape lists them under ``error.errors``, and the newer
+    one under ``error.details``. Both are read; a malformed body has none.
+    """
     try:
         body = json.loads(error.content)
-        errors = body["error"]["errors"]
+        failure = body["error"]
     except (ValueError, TypeError, KeyError):
         return set()
-    if not isinstance(errors, list):
+    if not isinstance(failure, dict):
         return set()
-    return {
-        item["reason"]
-        for item in errors
-        if isinstance(item, dict) and isinstance(item.get("reason"), str)
-    }
+    reasons: set[str] = set()
+    for key in ("errors", "details"):
+        entries = failure.get(key)
+        if isinstance(entries, list):
+            reasons.update(
+                item["reason"]
+                for item in entries
+                if isinstance(item, dict) and isinstance(item.get("reason"), str)
+            )
+    return reasons
 
 
 def _export_link(service: Service, file_id: str, mime: str) -> str | None:

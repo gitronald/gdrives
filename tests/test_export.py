@@ -201,6 +201,26 @@ class TestExportSizeLimitFallback:
             f"file's export link instead: {out}\n"
         )
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            {"details": [{"reason": TOO_LARGE}]},
+            {"errors": "not a list", "details": ["text", {"reason": TOO_LARGE}]},
+        ],
+        ids=["details-only", "details-after-odd-errors"],
+    )
+    def test_a_reason_only_under_details_also_triggers_it(
+        self, mock_service, tmp_path, error
+    ):
+        out = tmp_path / "big.docx"
+        self.too_large(mock_service, {"exportLinks": {DOCX_MIME: LINK}})
+        mock_service.files().export().execute.side_effect = api_error(
+            403, None, body={"error": {"code": 403, **error}}
+        )
+        export_file(mock_service, "fid", str(out))
+        mock_service._http.request.assert_called_once_with(LINK, "GET")
+        assert out.read_bytes() == b"big-bytes"
+
     def test_newline_still_applies_to_a_text_export_from_the_link(
         self, mock_service, tmp_path
     ):
@@ -219,9 +239,26 @@ class TestExportSizeLimitFallback:
             api_error(403, None, body={"error": {"message": "no errors list"}}),
             api_error(403, None, body={"error": {"errors": "not a list"}}),
             api_error(403, None, body={"error": {"errors": ["text", {"reason": 5}]}}),
+            api_error(403, None, body={"error": {"details": "not a list"}}),
+            api_error(403, None, body={"error": {"details": None}}),
+            api_error(403, None, body={"error": {"details": ["text", 5, {}]}}),
+            api_error(403, None, body={"error": {"details": [{"reason": 5}]}}),
+            api_error(403, None, body={"error": ["not", "a", "dict"]}),
             api_error(500, "backendError"),
         ],
-        ids=["other-403", "html", "no-errors", "not-a-list", "odd-items", "500"],
+        ids=[
+            "other-403",
+            "html",
+            "no-errors",
+            "not-a-list",
+            "odd-items",
+            "details-not-a-list",
+            "details-null",
+            "details-odd-items",
+            "details-odd-reason",
+            "error-not-a-dict",
+            "500",
+        ],
     )
     def test_another_error_is_raised_without_a_files_get(
         self, mock_service, tmp_path, error
