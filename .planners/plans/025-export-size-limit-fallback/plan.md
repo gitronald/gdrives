@@ -5,7 +5,7 @@ status: active
 branch: feature/025-export-size-limit-fallback
 created: 2026-10-02T07:58:06-07:00
 concluded:
-pr:
+pr: https://github.com/gitronald/gdrives/pull/87
 ---
 
 # Fall back to exportLinks when a native file exceeds the export size limit
@@ -89,3 +89,4 @@ MIME type, re-raises the original `HttpError` unchanged.
   - Base: `dev` at `00ea8e8`
   - Worktree: `.worktrees/025-export-size-limit-fallback`
   - PR: pending
+- **2026-12-13T12:52:03-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/87

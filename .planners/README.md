@@ -2,7 +2,7 @@
 
 | # | Plan | Status | Concluded | PR |
 |---|---|---|---|---|
-| 025 | [Fall back to exportLinks when a native file exceeds the export size limit](plans/025-export-size-limit-fallback/plan.md) | active | — | — |
+| 025 | [Fall back to exportLinks when a native file exceeds the export size limit](plans/025-export-size-limit-fallback/plan.md) | active | — | [#87](https://github.com/gitronald/gdrives/pull/87) |
 | 024 | [Say which credential a service was built with](plans/024-credentials-used/plan.md) | active | — | — |
 | 022 | [Retry Drive reads, and a timeout, as Sheets reads are retried](plans/022-retry-drive-reads-and-timeouts/plan.md) | active | — | — |
 | 023 | [List a folder tree in fewer requests](plans/023-folder-tree-fewer-requests/plan.md) | draft | — | — |
