@@ -144,8 +144,8 @@ class TestAWaitIsAnnounced:
         assert env.writes() == []
 
     def test_before_the_notice_of_a_retried_call(self, env, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         env.grid.fail("values.get", http_error(429, "rate limited"))
         result = env.invoke("sheets-sync", "roster")
         assert result.exit_code == 0
@@ -520,8 +520,8 @@ class TestSheetsWidths:
 
 class TestRetryNotices:
     def test_a_command_says_when_a_call_is_retried(self, env, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         env.grid.fail("values.get", http_error(429, "rate limited"))
         env.grid.fail("values.get", http_error(503, "unavailable"), occurrence=2)
         result = env.invoke("sheets-sync", "roster")
@@ -536,7 +536,7 @@ class TestRetryNotices:
     def test_the_library_says_nothing_unless_asked(self, env, monkeypatch, capsys):
         from gdrives.sheets import pull_values
 
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
         env.grid.fail("values.get", http_error(429, "rate limited"))
         assert pull_values(env.grid, "S", "'Members'!A1") == [["member_id"]]
         captured = capsys.readouterr()
@@ -554,8 +554,8 @@ class TestRetryNotices:
     def test_every_sheets_command_runs_inside_the_notices(
         self, env, monkeypatch, command
     ):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         for method in ("values.get", "spreadsheets.get"):
             env.grid.fail(method, http_error(429, "rate limited"))
         result = env.invoke(*command)

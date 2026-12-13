@@ -1,4 +1,4 @@
-"""Tests for gdrives.sheets.retry and its wiring into the values wrappers.
+"""Tests for gdrives.retry and its wiring into the values wrappers.
 
 ``with_retry`` takes its sleep and its jitter as parameters, so these tests
 record the delays instead of waiting and see the same jitter every run. The
@@ -52,6 +52,19 @@ def run(call, **kwargs):
     return result, delays
 
 
+class TestOldImportPaths:
+    def test_the_names_still_resolve_where_they_were(self):
+        import gdrives.retry
+        import gdrives.sheets
+        import gdrives.sheets.retry
+
+        for name in gdrives.sheets.retry.__all__:
+            moved = getattr(gdrives.retry, name)
+            assert getattr(gdrives.sheets.retry, name) is moved
+            if name != "OnRetry":
+                assert getattr(gdrives.sheets, name) is moved
+
+
 class TestStatusSets:
     def test_idempotent_set(self):
         assert IDEMPOTENT_STATUSES == {429, 500, 502, 503, 504}
@@ -95,8 +108,8 @@ class TestNotices:
         assert seen == []
 
     def test_retry_notices_reaches_the_wrappers_own_retries(self, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         svc = FakeSheetsService(get=[http_error(429, "rate"), {"values": [["a"]]}])
         seen: list[RetryNotice] = []
         with retry_notices(seen.append):

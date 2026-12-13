@@ -110,8 +110,8 @@ class TestListRevisions:
         assert result[0].modified_by == ""
 
     def test_retries_a_transient_500(self, mock_service, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda *_: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda *_: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0)
         mock_service.revisions.return_value.list.return_value.execute.side_effect = [
             http_error(500, "Internal Error"),
             {"revisions": [_revision_data("1")]},
@@ -333,8 +333,8 @@ class TestDownloadNativeExport:
     def test_export_link_429_is_retried_then_succeeds(
         self, mock_service, tmp_path, monkeypatch
     ):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda *_: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda *_: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0)
         mock_service.files().get().execute.return_value = make_file(
             "Budget", id="FID", mime=SHEET_MIME
         )

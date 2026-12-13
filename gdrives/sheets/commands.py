@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
 from gdrives.local import escape_formula, printable, slug
+from gdrives.retry import retry_notices
 from gdrives.sheets.a1 import a1_quote, a1_to_grid_range
 from gdrives.sheets.config import ConfigError, Target, find_config, load_config
 from gdrives.sheets.create import (
@@ -27,7 +28,6 @@ from gdrives.sheets.files import read_values_csv, write_records, write_values_cs
 from gdrives.sheets.hooks import resolve_schemas, resolve_target
 from gdrives.sheets.links import LinkSweep, _colors, format_sweep, sweep_url_links
 from gdrives.sheets.match import set_by_match
-from gdrives.sheets.retry import retry_notices
 from gdrives.sheets.rules import (
     _flatten_rules,
     _rule_tabs,
