@@ -7,6 +7,7 @@ replaces the sleep and the jitter the wrappers look up at call time.
 import errno
 import io
 import ssl
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -17,10 +18,11 @@ from helpers import FOLDER_MIME, FakeDriveFiles, make_file, mock_list_response
 
 from gdrives import cli, drives
 from gdrives.docs import pull_document
-from gdrives.download import download_file
+from gdrives.download import download_file, download_media
 from gdrives.export import export_file
 from gdrives.files import get_file_metadata, paginate_files
 from gdrives.retry import RetryNotice, print_retry, retry_notices, with_retry
+from gdrives.revisions import download_revision
 from gdrives.testing import http_error
 
 
@@ -310,6 +312,107 @@ class TestDownloadChunks:
             downloader.next_chunk()
         downloader.next_chunk()
         assert http.ranges == ["bytes=0-399", "bytes=0-399"]
+
+
+class _FailingWrite(io.BytesIO):
+    """An output file whose ``failing``-th write raises ``error``."""
+
+    def __init__(self, error: Exception, failing: int = 2) -> None:
+        super().__init__()
+        self.error = error
+        self.failing = failing
+        self.writes = 0
+
+    def write(self, data: Any) -> int:  # pyrefly: ignore[missing-override-decorator]
+        self.writes += 1
+        if self.writes == self.failing:
+            raise self.error
+        return super().write(data)
+
+
+def _chunks_of_four(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "gdrives.download.MediaIoBaseDownload",
+        lambda fh, request: MediaIoBaseDownload(fh, request, chunksize=4),
+    )
+
+
+class TestDownloadMedia:
+    CONTENT = b"AAAABBBBCCCC"
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            OSError(errno.ETIMEDOUT, "timed out"),
+            OSError(errno.EPIPE, "broken pipe"),
+            TimeoutError("timed out"),
+            ConnectionResetError("reset"),
+        ],
+        ids=lambda e: type(e).__name__ + str(e.errno),
+    )
+    def test_a_failed_write_is_not_retried_and_propagates(
+        self, no_wait, monkeypatch, error
+    ):
+        # next_chunk counts a chunk as received before it writes it, so a
+        # retry after a failed write would ask for the next range and the
+        # file would silently lose a chunk.
+        http = _MediaHttp(self.CONTENT, {})
+        fh = _FailingWrite(error)
+        _chunks_of_four(monkeypatch)
+        with pytest.raises(OSError) as raised:
+            download_media(fh, _MediaRequest(http))
+        assert raised.value is error
+        assert http.ranges == ["bytes=0-3", "bytes=4-7"]
+        assert no_wait == []
+
+    def test_a_transport_failure_from_the_server_is_retried_whole(
+        self, no_wait, monkeypatch
+    ):
+        http = _MediaHttp(self.CONTENT, {2: TimeoutError("timed out")})
+        fh = io.BytesIO()
+        _chunks_of_four(monkeypatch)
+        download_media(fh, _MediaRequest(http))
+        assert fh.getvalue() == self.CONTENT
+        assert http.ranges == ["bytes=0-3", "bytes=4-7", "bytes=4-7", "bytes=8-11"]
+        assert no_wait == [1.0]
+
+
+class TestDownloadRevisionRetries:
+    CONTENT = b"AAAABBBBCCCC"
+
+    def test_a_binary_revision_download_retries_a_transport_failure(
+        self, mock_service, no_wait, tmp_path, monkeypatch
+    ):
+        mock_service.files().get().execute.return_value = make_file(
+            "report.pdf", id="FID", mime="application/pdf"
+        )
+        http = _MediaHttp(self.CONTENT, {2: TimeoutError("timed out")})
+        mock_service.revisions().get_media.return_value = _MediaRequest(http)
+        _chunks_of_four(monkeypatch)
+        target = download_revision(mock_service, "FID", "R1", str(tmp_path / "o.pdf"))
+        assert target.read_bytes() == self.CONTENT
+        assert http.ranges == ["bytes=0-3", "bytes=4-7", "bytes=4-7", "bytes=8-11"]
+        assert no_wait == [1.0]
+
+    def test_a_failed_write_is_not_retried(
+        self, mock_service, no_wait, tmp_path, monkeypatch
+    ):
+        mock_service.files().get().execute.return_value = make_file(
+            "report.pdf", id="FID", mime="application/pdf"
+        )
+        http = _MediaHttp(self.CONTENT, {})
+        mock_service.revisions().get_media.return_value = _MediaRequest(http)
+        _chunks_of_four(monkeypatch)
+        failing = _FailingWrite(OSError(errno.ETIMEDOUT, "timed out"))
+
+        @contextmanager
+        def sink(target):
+            yield failing
+
+        monkeypatch.setattr("gdrives.revisions.atomic_output", sink)
+        with pytest.raises(OSError, match="timed out"):
+            download_revision(mock_service, "FID", "R1", str(tmp_path / "o.pdf"))
+        assert http.ranges == ["bytes=0-3", "bytes=4-7"]
 
 
 class TestCommandsSayEachWait:

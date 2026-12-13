@@ -148,7 +148,7 @@ class TestDownloadBinary:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         out = tmp_path / "out.pdf"
         target = download_revision(mock_service, "FID", "R1", str(out))
         assert target == out
@@ -179,7 +179,7 @@ class TestDownloadBinary:
                 self.fd.write(b"partial")
                 raise OSError("connection dropped")
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FailingDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FailingDownloader)
         out = tmp_path / "out.pdf"
         with pytest.raises(OSError, match="connection dropped"):
             download_revision(mock_service, "FID", "R1", str(out))
@@ -200,7 +200,7 @@ class TestDownloadBinary:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         target = download_revision(mock_service, "FID", "R7", str(tmp_path))
         assert target == tmp_path / "report-R7.pdf"
         assert target.read_bytes() == b"bytes"
@@ -220,7 +220,7 @@ class TestDownloadBinary:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         out = tmp_path / "out"
         out.mkdir()
         target = download_revision(mock_service, "FID", "../../R7", str(out))
@@ -520,7 +520,7 @@ class TestForbiddenMethodGuard:
                 self.fd.write(b"bytes")
                 return (None, True)
 
-        monkeypatch.setattr("gdrives.revisions.MediaIoBaseDownload", FakeDownloader)
+        monkeypatch.setattr("gdrives.download.MediaIoBaseDownload", FakeDownloader)
         target = download_revision(service, "FID", "R1", str(tmp_path / "out.dat"))
         assert target.read_bytes() == b"bytes"
 
