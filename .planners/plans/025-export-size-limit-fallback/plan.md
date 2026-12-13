@@ -90,3 +90,9 @@ MIME type, re-raises the original `HttpError` unchanged.
   - Worktree: `.worktrees/025-export-size-limit-fallback`
   - PR: pending
 - **2026-12-13T12:52:03-08:00** — PR opened: https://github.com/gitronald/gdrives/pull/87
+- **2026-12-13T12:52:03-08:00** — Implemented. `export_file` catches the `exportSizeLimitExceeded` refusal from `files.export`, reads the file's `exportLinks`, and downloads through the link for the same format, with one stderr line saying so. `fetch_export_link` moved from `gdrives/revisions.py` to `gdrives/export.py` and is public; `revisions.py` imports it.
+
+  - The move and the fallback are in one commit, not two as the plan's order has it: both are in `export.py` and the move alone has no caller there.
+  - Any other 403, a file with no link for the format, and a failure of the link download raise as before.
+  - Checks: ruff, ruff format, and pyrefly pass. Full suite: 3931 passed, 1 skipped, coverage 100.00%. That run included the repo's live integration tests, which ran against the configured test files because credentials were present. None of them exercises a file over the 10 MB cap, so the fallback itself is verified only with fakes, not against the live API.
+  - Plans 022, 024, and 025 each branch from dev. 022 and 025 both edit `export.py` and `revisions.py` (022 moves the retry helper's module), and all three edit `CHANGELOG.md` and `README.md`, so each later merge needs a merge of dev first.
