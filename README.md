@@ -294,6 +294,13 @@ takes the same values, and
 rewrites bytes already in hand. The names are those of `newline` on the sheets
 side (`gdrives.local.NEWLINES`).
 
+Drive's `files.export` caps the exported content at 10 MB, which a Doc with a
+handful of pasted images passes. When Drive refuses an export on size
+(`exportSizeLimitExceeded`), `export` and `download` fetch the file's own
+export link for the same format instead, which has no such cap, and say so on
+stderr first. The fetched content is held in memory, as any export is. It
+needs no flag and no scope beyond the read-only one.
+
 ### Read and write Google Sheet cell values
 
 Operate on live cell ranges via the Sheets API — distinct from `export`, which
