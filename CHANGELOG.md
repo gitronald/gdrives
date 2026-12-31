@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `RetryNotice.status` is None for a wait after a transport failure, and the notice gains `error`, the exception's class name. `print_retry` says `Google API returned 503; ...` where it said `Sheets API returned`, and `Google API request failed (TimeoutError); ...` for a transport failure.
 - Every command says each wait on stderr, where only the Sheets commands did.
 - The retry helper lives in `gdrives.retry`. `gdrives.sheets.retry` and `gdrives.sheets` still export every name they did.
+- The test and release workflows, the development tooling, and the locked dependencies are brought up to date. The locked `cryptography` moves to 51.0.1; the package's own requirements are unchanged.
 
 ### Fixed
 
