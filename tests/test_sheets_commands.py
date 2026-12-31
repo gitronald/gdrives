@@ -14,7 +14,6 @@ import json
 from pathlib import Path
 
 import pytest
-from helpers import plain
 from typer.testing import CliRunner
 
 from gdrives.auth import SHEETS_WRITE_SCOPES, CredentialInfo, build_sheets_service
@@ -268,7 +267,7 @@ class TestSheetsSync:
     def test_a_bad_prefer_is_a_usage_error_before_any_request(self, env):
         result = env.invoke("sheets-sync", "roster", "--prefer", "both")
         assert result.exit_code == 2
-        assert "Invalid value for '--prefer'" in plain(result.stderr)
+        assert "Invalid value for '--prefer'" in result.stderr
         assert_no_request(env, result)
 
 

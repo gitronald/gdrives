@@ -13,7 +13,6 @@ from unittest.mock import MagicMock
 
 import pytest
 from google.auth.exceptions import RefreshError, TransportError
-from helpers import plain
 from httplib2 import ServerNotFoundError
 from oauthlib.oauth2.rfc6749.errors import AccessDeniedError
 from typer.testing import CliRunner
@@ -60,8 +59,8 @@ class TestVersion:
     def test_help_keeps_the_app_description_and_lists_the_option(self):
         result = CliRunner().invoke(cli.app, ["--help"])
         assert result.exit_code == 0
-        assert "Google Drive file management tools." in plain(result.output)
-        assert "--version" in plain(result.output)
+        assert "Google Drive file management tools." in result.output
+        assert "--version" in result.output
 
 
 class TestExport:
@@ -1209,7 +1208,7 @@ class TestSheetsCreate:
         monkeypatch.setattr("gdrives.sheets.run_create", boom)
         result = CliRunner().invoke(cli.app, ["sheets-create", "--folder-id", "D"])
         assert result.exit_code == 2
-        assert "--title" in plain(result.output)
+        assert "--title" in result.output
 
     def test_no_tab_is_no_tabs(self, monkeypatch):
         rec = {}
