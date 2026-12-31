@@ -254,7 +254,7 @@ class TestPullGrid:
     def test_an_http_error_is_retried_as_a_read_is(self, monkeypatch):
         from gdrives.testing import http_error
 
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
         svc = FakeSheetsService(
             meta=[http_error(503, "unavailable"), {"sheets": [{"data": [self.DATA]}]}]
         )
@@ -1023,6 +1023,9 @@ class TestPackageSurface:
         for sub in SUBMODULES:
             module = importlib.import_module(f"gdrives.sheets.{sub}")
             defined.update(_defined_public(module))
+        # The retry helper serves the whole package from gdrives.retry;
+        # gdrives.sheets keeps exporting the names it always did
+        defined.update(_defined_public(importlib.import_module("gdrives.retry")))
         assert sorted(pkg.__all__) == sorted(defined)
         for name, obj in defined.items():
             assert getattr(pkg, name) is obj

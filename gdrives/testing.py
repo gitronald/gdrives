@@ -179,6 +179,9 @@ def patch_sheets_service(monkeypatch: _Patcher, svc: Any) -> dict[str, Any]:
     ``setattr(target, value)``, which undoes the patch when the test ends.
     ``svc`` is either fake. Patched at its source (``gdrives.auth``), since
     the ``run_*`` entry points import it lazily.
+
+    The fake service is handed out without authenticating, so
+    ``gdrives.auth.credentials_used()`` is None under it.
     """
     rec: dict[str, Any] = {}
     monkeypatch.setattr(

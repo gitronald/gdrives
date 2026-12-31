@@ -117,3 +117,19 @@ Fields available on `files.list` and `files.get` responses. Request specific fie
 - `size` and `quotaBytesUsed` are strings, not integers
 - `parents` is usually a single-element list, but legacy files may have multiple parents
 - `capabilities` keys vary by file type and user role
+
+## Retried calls
+
+`gdrives.retry.with_retry` retries a 429, a 500, 502, 503, or 504 (five attempts) and a transport failure (three attempts) for these reads:
+
+| Call | Where | Unit retried |
+|---|---|---|
+| `files.list` | `files.paginate_files` | One page, with its page token |
+| `files.get` | `files.get_file_metadata`, `drives.fetch` | The request |
+| `drives.list` | `drives.fetch` | One page, with its page token |
+| `files.export` | `export.export_file` | The whole export |
+| `files.get_media` | `download.download_file` | One chunk, from where the last complete one ended |
+| `revisions.list`, `revisions.get`, an export link | `revisions` | The request (a page for the listing) |
+| `documents.get` | `docs.pull_document` | The request |
+
+Not retried: `files.update` (`mv`), `documents.batchUpdate`, and `documents.create`. An upload retries its own chunks through the API client.

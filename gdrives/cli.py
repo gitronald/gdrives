@@ -26,7 +26,8 @@ def _main(
         bool,
         typer.Option(
             "--version",
-            help="Show the version and exit.",
+            "-V",
+            help="Show the installed gdrives version and exit.",
             callback=_version,
             is_eager=True,
         ),
@@ -63,7 +64,9 @@ def _cli_errors() -> Generator[None, None, None]:
     traceback, and a new command can't forget to handle HttpError or OSError.
     It is also where every command starts announcing its credentials: an
     authentication about to wait on a consent or a token refresh says so on
-    stderr first (see gdrives.auth.announcing_credentials).
+    stderr first (see gdrives.auth.announcing_credentials). And it is where
+    every command starts saying each wait of a retried call
+    (see gdrives.retry.retry_notices), so a wait does not look hung.
     """
     from google.auth.exceptions import GoogleAuthError
     from googleapiclient.errors import HttpError
@@ -74,10 +77,11 @@ def _cli_errors() -> Generator[None, None, None]:
     from gdrives.download import DownloadError
     from gdrives.files import IncompleteSearchError
     from gdrives.resolve import DrivePathError
+    from gdrives.retry import retry_notices
     from gdrives.upload import UploadError
 
     try:
-        with announcing_credentials():
+        with announcing_credentials(), retry_notices():
             yield
     except (
         ConsentError,

@@ -1861,8 +1861,11 @@ time, up to five attempts. Each wait is announced on stderr, so a run that
 backs off does not look hung:
 
 ```
-Sheets API returned 429; retrying in 4s (attempt 3 of 5)
+Google API returned 429; retrying in 4s (attempt 3 of 5)
 ```
+
+A request that fails in transport (a timeout, a dropped connection) is sent
+again too, up to three attempts, where repeating it is safe.
 
 **Requests.** A run lists the spreadsheet's tabs once, and reads each tab's
 values once: a preview of five tabs makes one listing and five reads. A tab
@@ -2303,6 +2306,12 @@ up to a second of jitter. Reads and writes that overwrite a fixed range
 something (`append_values`, `batch_update_spreadsheet`) retry a 429 only,
 since a 5xx may mean the change already landed.
 
+A transport failure (a timeout, a dropped or refused connection, a host that
+does not resolve) is retried where a 5xx is, up to three attempts, counted apart
+from the five. A request that timed out may have been applied, so the calls
+that add something do not retry one. `notice.status` is None for such a wait,
+and `notice.error` holds the exception's class name.
+
 **Remove a retry of your own around them.** Code written before 0.11.0 had to
 wrap these calls. Left in place, a wrapper of five attempts now makes up to
 25 calls, and a server that keeps failing holds the run for more than a
@@ -2329,12 +2338,14 @@ with retry_notices(say):
     values = pull_values(service, "<spreadsheet-id>", "'Members'!A1:C")
 ```
 
-`with retry_notices():` alone gives the commands' wording, `Sheets API returned
+`with retry_notices():` alone gives the commands' wording, `Google API returned
 429; retrying in 1s (attempt 2 of 5)`, and `print_retry` is that function, for a
 caller that wraps it or passes it as `on_retry`.
 
 `with_retry` is the same retry for a call of your own, such as a request the
-library has no wrapper for.
+library has no wrapper for. Pass `transport=False` for a call that is not safe
+to repeat. These names live in `gdrives.retry`, which the Drive and Docs reads
+use as well, and `gdrives.sheets` still exports them.
 
 ### The cells a run wrote
 

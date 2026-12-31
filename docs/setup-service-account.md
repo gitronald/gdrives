@@ -83,3 +83,5 @@ To revoke access completely — delete all keys, or delete the service account:
 gcloud iam service-accounts delete \
   drive-reader@my-project.iam.gserviceaccount.com
 ```
+
+A job can check which credential it ran with: after a service is built, `gdrives.auth.credentials_used(scopes)` returns what served, with `kind == "service_account"`, the key's `client_email` as `identity`, and `fallback` True when the service account stood in for an OAuth token that did not serve.

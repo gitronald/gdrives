@@ -17,7 +17,7 @@ def _forget_credentials():
     """Start each test without credentials cached by an earlier one."""
     from gdrives import auth
 
-    auth._credentials.cache_clear()
+    auth._forget_credentials()
 
 
 @pytest.hookimpl(trylast=True)  # after pytest-cov's table, next to the final counts

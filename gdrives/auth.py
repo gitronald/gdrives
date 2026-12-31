@@ -450,7 +450,11 @@ def authenticate_oauth(
                 _say_refused(token_path)
                 continue
             _write_token(token_path, creds)
+            refreshed = True
+        else:
+            refreshed = False
         if creds.valid:
+            _served(token_path, refresh=refreshed)
             return creds
     # Fall through to other auth methods rather than blocking on a browser
     # flow when there's no client secrets file or no interactive terminal.
@@ -471,6 +475,7 @@ def authenticate_oauth(
             f"no consent within {timeout} seconds; no token was written"
         ) from e
     _write_consent_token(scopes, creds)
+    _served(credentials_path, consent=True)
     return creds
 
 
@@ -510,31 +515,77 @@ def authenticate(scopes: list[str] | None = None, *, force: bool = False):
     Credentials used in its place, since the run then goes on as another
     identity than the one it set out with.
     """
-    state = _announced.get()
-    refused = state.refused if state is not None else 0
+    outer = _tracing.get()
+    trace = _Trace()
+    token = _tracing.set(trace)
+    try:
+        creds, used = _authenticate(scopes, force, trace)
+    finally:
+        _tracing.reset(token)
+    if outer is not None:
+        outer.used = used
+    return creds
+
+
+def _authenticate(
+    scopes: list[str] | None, force: bool, trace: "_Trace"
+) -> tuple[Any, "CredentialInfo"]:
+    """authenticate()'s three sources, with a CredentialInfo for the one that served.
+
+    The info records the branch that returned, not the class of the credentials
+    object: Application Default Credentials can be a user credential of the
+    class OAuth gives. ``trace`` is what authenticate_oauth() noted on the way.
+    """
+    announcing = _announced.get() is not None
+    credentials_path = _credentials_path()
+    oauth_client = (
+        credentials_path
+        if credentials_path is not None and credentials_path.exists()
+        else None
+    )
+    sa_path = _service_account_path()
+
+    def found(kind: str, **chosen: Any) -> CredentialInfo:
+        terminal = _is_interactive()
+        skipped = kind != "oauth" and oauth_client is not None and not terminal
+        return CredentialInfo(
+            kind=kind,
+            oauth_client=oauth_client,
+            terminal=terminal,
+            consent_skipped=skipped,
+            service_account=sa_path
+            if sa_path is not None and sa_path.exists()
+            else None,
+            refused=tuple(trace.refused),
+            **chosen,
+        )
+
     creds = authenticate_oauth(scopes, force=force)
     if creds:
-        return creds
+        return creds, found(
+            "oauth", consent=trace.consent, refresh=trace.refresh, source=trace.source
+        )
     creds = authenticate_service_account(scopes)
     if creds:
-        if state is not None and state.refused > refused:
-            path = _service_account_path()
-            assert path is not None  # a key was just read from it
-            used = CredentialInfo(
-                kind="service_account",
-                identity=_service_account_email(path),
-                source=path,
-            )
+        used = found(
+            "service_account",
+            identity=_service_account_email(sa_path) if sa_path is not None else None,
+            source=sa_path,
+        )
+        if announcing and trace.refused:
             print(f"Credential: {used}, used in its place", file=sys.stderr)
-        return creds
+        return creds, used
     try:
         creds = authenticate_adc(scopes)
     except google.auth.exceptions.GoogleAuthError:
         raise SystemExit(NO_CREDENTIALS_MESSAGE)
-    if state is not None and state.refused > refused:
-        used = CredentialInfo(kind="adc")
+    email = getattr(creds, "service_account_email", None)
+    used = found(
+        "adc", identity=email if isinstance(email, str) and "@" in email else None
+    )
+    if announcing and trace.refused:
         print(f"Credential: {used}, used in its place", file=sys.stderr)
-    return creds
+    return creds, used
 
 
 PASSED_REASONS = ("missing", "scopes", "unreadable", "invalid")
@@ -577,6 +628,12 @@ class CredentialInfo:
     order ``_token_paths`` gives. Each has a default, so a CredentialInfo
     built as before this addition is unchanged, and these fields are left out
     of equality and hashing so a comparison built the old way still matches.
+
+    ``refused`` is set only on the info :func:`credentials_used` returns: the
+    cached token files whose refresh Google refused on the way to this
+    credential. It has a default and is left out of equality as the discovery
+    fields are. ``fallback`` is True when OAuth was meant and something else
+    served.
     """
 
     kind: str
@@ -589,6 +646,18 @@ class CredentialInfo:
     consent_skipped: bool = field(default=False, compare=False)
     service_account: Path | None = field(default=None, compare=False)
     passed_over: tuple[PassedToken, ...] = field(default=(), compare=False)
+    refused: tuple[Path, ...] = field(default=(), compare=False)
+
+    @property
+    def fallback(self) -> bool:
+        """Whether a service account or ADC stands in for OAuth.
+
+        True when ``kind`` is not ``"oauth"`` and either a token's refresh was
+        refused on the way (``refused``) or OAuth is configured and no consent
+        could run (``consent_skipped``): the run goes on as another identity
+        than the one it set out with.
+        """
+        return self.kind != "oauth" and (bool(self.refused) or self.consent_skipped)
 
     def __str__(self) -> str:
         if self.kind == "oauth":
@@ -751,8 +820,44 @@ def announcing_credentials(*, refresh: bool = True) -> Generator[None, None, Non
         _announced.reset(token)
 
 
+@dataclass
+class _Trace:
+    """What one authenticate() call met on the way to its credential.
+
+    ``refused`` is the token files whose refresh Google refused, and
+    ``source``, ``consent``, and ``refresh`` describe the OAuth credential
+    authenticate_oauth() returned, if it returned one. ``used`` is the
+    finished info, set on the trace of the caller that asked for it
+    (see _credentials).
+    """
+
+    refused: list[Path] = field(default_factory=list[Path])
+    source: Path | None = None
+    consent: bool = False
+    refresh: bool = False
+    used: "CredentialInfo | None" = None
+
+
+# The trace of the authenticate() call in progress, or None outside one.
+_tracing: ContextVar[_Trace | None] = ContextVar("gdrives_auth_trace", default=None)
+
+
+def _served(source: Path, *, consent: bool = False, refresh: bool = False) -> None:
+    """Note which file gave authenticate_oauth() the credential it returns."""
+    trace = _tracing.get()
+    if trace is not None:
+        trace.source, trace.consent, trace.refresh = source, consent, refresh
+
+
 def _say_refused(token_path: Path) -> None:
-    """Say, inside announcing_credentials(), that a token's refresh was refused."""
+    """Count a token's refused refresh, and say it inside announcing_credentials().
+
+    The count is kept whether or not a block is open, so credentials_used() can
+    name the file. Only the line on stderr needs the block.
+    """
+    trace = _tracing.get()
+    if trace is not None:
+        trace.refused.append(token_path)
     state = _announced.get()
     if state is not None:
         state.refused += 1
@@ -798,7 +903,59 @@ def _credentials(scopes: frozenset[str], force: bool = False):
     """
     if _announced.get() is not None:
         announce_credentials(sorted(scopes), force=force)
-    return authenticate(sorted(scopes), force=force)
+    trace = _Trace()
+    token = _tracing.set(trace)
+    try:
+        creds = authenticate(sorted(scopes), force=force)
+    finally:
+        _tracing.reset(token)
+    if trace.used is not None:
+        _used[scopes, force] = trace.used
+    return creds
+
+
+# What _credentials authenticated with, by its cache key. Written beside its
+# cache and cleared with it (see _forget_credentials), so the two have one
+# lifetime.
+_used: dict[tuple[frozenset[str], bool], CredentialInfo] = {}
+
+# Which cache key last served each scope set, so a cache hit on an earlier key
+# is what credentials_used() reports. Set by _build_service, hit or not.
+_served_by: dict[frozenset[str], bool] = {}
+
+
+def _forget_credentials() -> None:
+    """Drop the cached credentials and the record of what they were."""
+    _credentials.cache_clear()
+    _used.clear()
+    _served_by.clear()
+
+
+def credentials_used(scopes: list[str] | None = None) -> CredentialInfo | None:
+    """Say which credential a service with ``scopes`` was built with.
+
+    The counterpart of :func:`describe_credentials`: that one says what will
+    be used, from local files alone, and this one what was. They can disagree.
+    A cached OAuth token that loads and looks refreshable is described as
+    OAuth, and when Google refuses the refresh the service is built with the
+    service account or Application Default Credentials instead; the info here
+    then has that ``kind``, names the refused token files in ``refused``, and
+    has ``fallback`` True.
+
+    Returns the info recorded when ``build_drive_service``,
+    ``build_sheets_service``, or ``build_docs_service`` authenticated for
+    ``scopes`` (the read-only Drive scope when None) in this process, or None
+    when none has. The answer is by scope set: a read-only service and a write
+    service may have different credentials. It describes the credentials most
+    recently returned for ``scopes``, whether that call authenticated or was
+    served from the cache: after a ``force=True`` build, an unforced build that
+    reuses the earlier unforced credentials reports those again.
+    Makes no network call and starts no authentication. As in
+    describe_credentials(), ``identity`` is None for OAuth, since a token names
+    no account locally, and nothing secret is held.
+    """
+    key = frozenset(scopes or SCOPES)
+    return _used.get((key, _served_by.get(key, False)))
 
 
 def _build_service(
@@ -807,7 +964,9 @@ def _build_service(
     """Build the ``api``/``version`` client with credentials for ``scopes``."""
     from googleapiclient.discovery import build
 
-    creds = _credentials(frozenset(scopes or SCOPES), force)
+    key = frozenset(scopes or SCOPES)
+    creds = _credentials(key, force)
+    _served_by[key] = force
     return build(api, version, credentials=creds)
 
 

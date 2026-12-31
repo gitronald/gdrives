@@ -12,7 +12,7 @@ edits go through ``spreadsheets.batchUpdate``; both wrappers live here beside
 the value operations. Grid data (formats, links, column sizes) is read by
 :func:`pull_grid`, always under a ``fields`` mask.
 
-Every call goes through :func:`~gdrives.sheets.retry.with_retry`. Reads and
+Every call goes through :func:`~gdrives.retry.with_retry`. Reads and
 range overwrites (``update``, ``clear``, ``batchUpdate`` of values) retry on a
 rate limit or a 5xx; ``append`` and the structural ``batchUpdate`` add rows,
 columns, or rules, so they retry on a rate limit only.
@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from gdrives.files import Service
-from gdrives.sheets.retry import RATE_LIMIT_STATUSES, with_retry
+from gdrives.retry import RATE_LIMIT_STATUSES, with_retry
 
 # The two valueInputOption modes. USER_ENTERED parses "=SUM(...)", dates, and
 # numbers like the Sheets UI; RAW stores the literal string in each cell.
@@ -208,6 +208,7 @@ def append_values(
             .execute()
         ),
         statuses=RATE_LIMIT_STATUSES,
+        transport=False,
     )
 
 
@@ -479,4 +480,5 @@ def batch_update_spreadsheet(
             .execute()
         ),
         statuses=RATE_LIMIT_STATUSES,
+        transport=False,
     )

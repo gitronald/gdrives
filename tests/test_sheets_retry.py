@@ -1,4 +1,4 @@
-"""Tests for gdrives.sheets.retry and its wiring into the values wrappers.
+"""Tests for gdrives.retry and its wiring into the values wrappers.
 
 ``with_retry`` takes its sleep and its jitter as parameters, so these tests
 record the delays instead of waiting and see the same jitter every run. The
@@ -8,6 +8,7 @@ wrappers use the defaults, so their tests patch ``time.sleep`` instead.
 import time
 
 import pytest
+from helpers import Flaky
 
 from gdrives.sheets import (
     IDEMPOTENT_STATUSES,
@@ -17,6 +18,7 @@ from gdrives.sheets import (
     batch_update_spreadsheet,
     batch_update_values,
     clear_values,
+    list_conditional_rules,
     list_tabs,
     print_retry,
     pull_many,
@@ -29,27 +31,25 @@ from gdrives.sheets import (
 from gdrives.testing import FakeSheetsService, http_error
 
 
-class Flaky:
-    """A call that raises each queued error in turn, then returns ``result``."""
-
-    def __init__(self, errors: list[Exception], result: str = "ok") -> None:
-        self.errors = errors
-        self.result = result
-        self.calls = 0
-
-    def __call__(self) -> str:
-        self.calls += 1
-        if self.errors:
-            raise self.errors.pop(0)
-        return self.result
-
-
 def run(call, **kwargs):
     """Run ``with_retry`` with recorded, zero-length sleeps and fixed jitter."""
     delays: list[float] = []
     kwargs.setdefault("jitter", lambda: 0.25)
     result = with_retry(call, sleep=delays.append, **kwargs)
     return result, delays
+
+
+class TestOldImportPaths:
+    def test_the_names_still_resolve_where_they_were(self):
+        import gdrives.retry
+        import gdrives.sheets
+        import gdrives.sheets.retry
+
+        for name in gdrives.sheets.retry.__all__:
+            moved = getattr(gdrives.retry, name)
+            assert getattr(gdrives.sheets.retry, name) is moved
+            if name != "OnRetry":
+                assert getattr(gdrives.sheets, name) is moved
 
 
 class TestStatusSets:
@@ -95,8 +95,8 @@ class TestNotices:
         assert seen == []
 
     def test_retry_notices_reaches_the_wrappers_own_retries(self, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         svc = FakeSheetsService(get=[http_error(429, "rate"), {"values": [["a"]]}])
         seen: list[RetryNotice] = []
         with retry_notices(seen.append):
@@ -188,8 +188,8 @@ class TestWithRetry:
         assert run(call, statuses=RATE_LIMIT_STATUSES) == ("ok", [1.25])
 
     def test_other_exceptions_propagate_at_once(self):
-        call = Flaky([ConnectionResetError("reset")])
-        with pytest.raises(ConnectionResetError):
+        call = Flaky([KeyError("missing")])
+        with pytest.raises(KeyError):
             with_retry(call, sleep=lambda s: None)
         assert call.calls == 1
 
@@ -278,6 +278,15 @@ class TestWrappersRetry:
         svc = FakeSheetsService(get=[http_error(500, "boom"), {"values": [["a"]]}])
         assert pull_values(svc, "sid", "A1") == [["a"]]
 
+    def test_the_rules_read_retries_a_5xx(self, no_wait):
+        sheets = [{"properties": {"sheetId": 1, "title": "T"}}]
+        svc = FakeSheetsService(
+            meta=[http_error(503, "unavailable"), {"sheets": sheets}]
+        )
+        assert list_conditional_rules(svc, "sid") == []
+        assert [m for m, _ in svc.calls] == ["spreadsheets.get"] * 2
+        assert len(no_wait) == 1
+
     def test_client_error_propagates_without_waiting(self, no_wait):
         svc = FakeSheetsService(get=http_error(404, "not found"))
         with pytest.raises(Exception, match="not found"):
@@ -292,7 +301,7 @@ class TestPrintRetry:
         captured = capsys.readouterr()
         assert captured.out == ""
         assert captured.err == (
-            "Sheets API returned 429; retrying in 2s (attempt 3 of 5)\n"
+            "Google API returned 429; retrying in 2s (attempt 3 of 5)\n"
         )
 
     def test_retry_notices_with_no_callback_prints_each_wait(self, capsys):
@@ -300,7 +309,7 @@ class TestPrintRetry:
         with retry_notices():
             assert with_retry(flaky, sleep=lambda s: None, jitter=lambda: 0.0) == "ok"
         assert capsys.readouterr().err == (
-            "Sheets API returned 503; retrying in 1s (attempt 2 of 5)\n"
+            "Google API returned 503; retrying in 1s (attempt 2 of 5)\n"
         )
 
     def test_a_callback_given_still_replaces_the_printer(self, capsys):

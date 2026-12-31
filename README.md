@@ -1,4 +1,4 @@
-# gdrives v0.16.2
+# gdrives v0.17.0
 
 Command-line tools for Google Drive.
 
@@ -40,10 +40,11 @@ gdrives/
 ├── mv.py        # Rename and move files and folders (Drive API files.update)
 ├── upload.py    # Upload a local file, replacing a file of its name in place
 ├── local.py     # Local output: atomic writes, CSV formula escaping, terminal-safe names
+├── retry.py     # Retry with exponential backoff and jitter, for every API read
 ├── testing.py   # Fakes of the Sheets API for a caller's tests (FakeSheetGrid, FakeSheetsService)
 ├── sheets/      # Google Sheets: cell ranges, rules, and keyed sync (Sheets API v4)
 │   ├── values.py     # spreadsheets.values.* wrappers, render options, and tab lookups
-│   ├── retry.py      # Retry with exponential backoff and jitter
+│   ├── retry.py      # The names of gdrives/retry.py, under their earlier path
 │   ├── cells.py      # Canonical cell strings, column types, row keys, and schema checks
 │   ├── a1.py         # A1 notation and GridRange conversion
 │   ├── match.py      # Keyed row updates (find_rows, set_by_match)
@@ -181,6 +182,24 @@ Run `gdrives show-drives` once to populate the drive-name cache
 cache.
 `gdrives --version` prints the installed version, which `gdrives.__version__` holds.
 
+**Retries.** A read the API answers with a 429 or a 5xx is sent again after a
+wait that doubles each time, up to five attempts. That covers listings (each
+page on its own), metadata, exports, each chunk of a download or of a
+revision download, a document's content, and the Sheets reads, the
+conditional format rules read among them. A failure to write the output file
+is never retried. A request that fails in transport (a timeout, a
+dropped or refused connection, a host that does not resolve) is retried too, up
+to three attempts. Writes that overwrite a fixed range are retried the same
+way; a call that adds something is retried on a 429 only, and `mv`, the Docs
+writes, and document creation are not retried. An upload retries its own
+chunks. Each wait is said on stderr, so a command that backs off does not look
+hung:
+
+```
+Google API returned 503; retrying in 2s (attempt 2 of 5)
+Google API request failed (TimeoutError); retrying in 2s (attempt 2 of 3)
+```
+
 ### Log in
 
 ```bash
@@ -222,6 +241,30 @@ from gdrives.auth import describe_credentials
 info = describe_credentials()
 if info.kind == "service_account" and info.consent_skipped:
     print(f"No terminal for OAuth consent ({info.oauth_client}); using {info}")
+```
+
+`describe_credentials()` says which credential will be used, from local files
+alone. `gdrives.auth.credentials_used()` says which one a service was built
+with, once it has been. The two can disagree: a cached OAuth token that looks
+refreshable is described as OAuth, and when Google refuses the refresh the
+service is built with the service account or ADC. `credentials_used(scopes)`
+returns the same `CredentialInfo` for the credentials the latest
+`build_drive_service`, `build_sheets_service`, or `build_docs_service` call
+returned for that scope set in this process (the read-only Drive scope by
+default), whether it authenticated or was served from the cache, or `None` when
+none has.
+It makes no network call. Its `refused` lists the token files whose refresh was
+refused on the way, and `fallback` is True when OAuth was meant and something
+else served. A job with no terminal can note the identity its writes were made
+as, or stop:
+
+```python
+from gdrives.auth import SHEETS_WRITE_SCOPES, build_sheets_service, credentials_used
+
+service = build_sheets_service(SHEETS_WRITE_SCOPES)
+used = credentials_used(SHEETS_WRITE_SCOPES)
+if used is not None and used.fallback:
+    raise SystemExit(f"OAuth did not serve ({used.refused}); would write as {used}")
 ```
 
 ### List Drive contents
@@ -293,6 +336,13 @@ takes the same values, and
 `gdrives.export.set_line_endings(content, extension, newline, cells=False)`
 rewrites bytes already in hand. The names are those of `newline` on the sheets
 side (`gdrives.local.NEWLINES`).
+
+Drive's `files.export` caps the exported content at 10 MB, which a Doc with a
+handful of pasted images passes. When Drive refuses an export on size
+(`exportSizeLimitExceeded`), `export` and `download` fetch the file's own
+export link for the same format instead, which has no such cap, and say so on
+stderr first. The fetched content is held in memory, as any export is. It
+needs no flag and no scope beyond the read-only one.
 
 ### Read and write Google Sheet cell values
 

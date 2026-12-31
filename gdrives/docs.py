@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from gdrives.files import Service
 from gdrives.local import write_text
+from gdrives.retry import with_retry
 
 # A Docs API document, tab, body, or structural element (JSON as a dict).
 Document = dict[str, Any]
@@ -59,13 +60,11 @@ def pull_document(service: Service, document_id: str) -> Document:
 
     Content lives under ``tabs[i].documentTab.body`` (``includeTabsContent`` is
     always requested so multi-tab documents are fully readable); the top-level
-    ``revisionId`` guards later writes.
+    ``revisionId`` guards later writes. Retried on a 429, a 5xx, or a
+    transport failure (:func:`gdrives.retry.with_retry`).
     """
-    return (
-        service.documents()
-        .get(documentId=document_id, includeTabsContent=True)
-        .execute()
-    )
+    request = service.documents().get(documentId=document_id, includeTabsContent=True)
+    return with_retry(request.execute)
 
 
 def create_document(service: Service, title: str) -> str:

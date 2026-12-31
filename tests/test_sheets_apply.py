@@ -70,7 +70,7 @@ def requests_of(grid):
 @pytest.fixture
 def no_sleep(monkeypatch):
     """Retries back off without waiting."""
-    monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
 
 
 class TestNothingToDo:

@@ -12,13 +12,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from googleapiclient.errors import HttpError
-from googleapiclient.http import MediaIoBaseDownload
-
-from gdrives.export import NATIVE_EXPORTS
+from gdrives.download import download_media
+from gdrives.export import NATIVE_EXPORTS, fetch_export_link
 from gdrives.files import GOOGLE_MIME_TYPES, Service, get_file_metadata, is_native
 from gdrives.local import atomic_output, safe_filename
-from gdrives.sheets.retry import with_retry
+from gdrives.retry import with_retry
 
 # revisions.list's largest page.
 PAGE_SIZE = 1000
@@ -111,9 +109,9 @@ def _revision_from_api(data: dict[str, Any]) -> Revision:
 def list_revisions(service: Service, file_id: str) -> list[Revision]:
     """Page through every revision of a file, oldest first, as the API returns them.
 
-    Retried on 429 and 5xx (see :func:`gdrives.sheets.retry.with_retry`'s
-    default statuses): the call is idempotent, and a live run has hit one
-    transient 500 that succeeded on retry.
+    Retried on 429 and 5xx and on a transport failure (see
+    :func:`gdrives.retry.with_retry`'s defaults): the call is idempotent, and a
+    live run has hit one transient 500 that succeeded on retry.
     """
     revisions: list[Revision] = []
     page_token: str | None = None
@@ -178,24 +176,6 @@ def _export_mime(export_links: dict[str, str], fmt: str) -> str:
     raise ValueError(f"revision has no {fmt!r} export; offered: {offered}")
 
 
-def _fetch_export_link(service: Service, link: str) -> bytes:
-    """GET an export link, checking the status: a 429 or 401 body is HTML, never bytes.
-
-    Retried on 429 and 5xx, since export links are rate limited separately
-    from the rest of the API and have been seen to answer a burst of fetches
-    with a 429. Any other non-200 status raises a clear `HttpError` naming it,
-    and its (HTML) body is never returned.
-    """
-
-    def attempt() -> bytes:
-        response, content = service._http.request(link, "GET")
-        if response.status != 200:
-            raise HttpError(response, content, uri=link)
-        return content
-
-    return with_retry(attempt)
-
-
 def _target_path(output: str, stem: str, revision_id: str, ext: str) -> Path:
     """The file `download_revision` writes to.
 
@@ -241,7 +221,7 @@ def download_revision(
         export_links = revision.export_links or {}
         fmt = _extension(mime_type) if mime_type else _default_format(meta["mimeType"])
         mime = _export_mime(export_links, fmt)
-        content = _fetch_export_link(service, export_links[mime])
+        content = fetch_export_link(service, export_links[mime])
         target = _target_path(output, stem, revision_id, f".{fmt}")
         with atomic_output(target) as fh:
             fh.write(content)
@@ -254,10 +234,7 @@ def download_revision(
     target = _target_path(output, stem, revision_id, ext)
     request = service.revisions().get_media(fileId=file_id, revisionId=revision_id)
     with atomic_output(target) as fh:
-        downloader = MediaIoBaseDownload(fh, request)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
+        download_media(fh, request)
     return target
 
 

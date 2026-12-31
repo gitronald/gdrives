@@ -144,15 +144,15 @@ class TestAWaitIsAnnounced:
         assert env.writes() == []
 
     def test_before_the_notice_of_a_retried_call(self, env, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         env.grid.fail("values.get", http_error(429, "rate limited"))
         result = env.invoke("sheets-sync", "roster")
         assert result.exit_code == 0
         assert result.stderr == (
             "Spreadsheet ID: SHEET\n"
             + self.LINE
-            + "Sheets API returned 429; retrying in 1s (attempt 2 of 5)\n"
+            + "Google API returned 429; retrying in 1s (attempt 2 of 5)\n"
         )
 
 
@@ -520,23 +520,23 @@ class TestSheetsWidths:
 
 class TestRetryNotices:
     def test_a_command_says_when_a_call_is_retried(self, env, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         env.grid.fail("values.get", http_error(429, "rate limited"))
         env.grid.fail("values.get", http_error(503, "unavailable"), occurrence=2)
         result = env.invoke("sheets-sync", "roster")
         assert result.exit_code == 0
         assert result.stderr == (
             "Spreadsheet ID: SHEET\n"
-            "Sheets API returned 429; retrying in 1s (attempt 2 of 5)\n"
-            "Sheets API returned 503; retrying in 2s (attempt 3 of 5)\n"
+            "Google API returned 429; retrying in 1s (attempt 2 of 5)\n"
+            "Google API returned 503; retrying in 2s (attempt 3 of 5)\n"
         )
         assert "in sync: nothing to write" in result.stdout
 
     def test_the_library_says_nothing_unless_asked(self, env, monkeypatch, capsys):
         from gdrives.sheets import pull_values
 
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
         env.grid.fail("values.get", http_error(429, "rate limited"))
         assert pull_values(env.grid, "S", "'Members'!A1") == [["member_id"]]
         captured = capsys.readouterr()
@@ -554,12 +554,12 @@ class TestRetryNotices:
     def test_every_sheets_command_runs_inside_the_notices(
         self, env, monkeypatch, command
     ):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
-        monkeypatch.setattr("gdrives.sheets.retry.random.random", lambda: 0.0)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.random.random", lambda: 0.0)
         for method in ("values.get", "spreadsheets.get"):
             env.grid.fail(method, http_error(429, "rate limited"))
         result = env.invoke(*command)
-        assert "Sheets API returned 429; retrying in 1s (attempt 2 of 5)" in (
+        assert "Google API returned 429; retrying in 1s (attempt 2 of 5)" in (
             result.stderr
         )
 

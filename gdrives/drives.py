@@ -6,6 +6,7 @@ from typing import TypedDict
 
 from gdrives.files import Service
 from gdrives.local import write_text
+from gdrives.retry import with_retry
 
 
 class DriveInfo(TypedDict):
@@ -20,11 +21,15 @@ CACHE_PATH = CACHE_DIR / "cache.json"
 
 
 def fetch(service: Service) -> list[DriveInfo]:
-    """Fetch all accessible drives from the API."""
+    """Fetch all accessible drives from the API.
+
+    Each request is retried on a 429, a 5xx, or a transport failure
+    (:func:`gdrives.retry.with_retry`), a page with its own page token.
+    """
     drives: list[DriveInfo] = []
 
     # My Drive
-    root = service.files().get(fileId="root", fields="id").execute()
+    root = with_retry(service.files().get(fileId="root", fields="id").execute)
     drives.append(
         {
             "id": root["id"],
@@ -40,7 +45,7 @@ def fetch(service: Service) -> list[DriveInfo]:
         kwargs: dict[str, object] = {"pageSize": 100}
         if page_token:
             kwargs["pageToken"] = page_token
-        results = service.drives().list(**kwargs).execute()
+        results = with_retry(service.drives().list(**kwargs).execute)
         for d in results.get("drives", []):
             drives.append(
                 {

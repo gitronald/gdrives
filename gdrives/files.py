@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit, urlunsplit
 
+from gdrives.retry import with_retry
+
 logger = logging.getLogger(__name__)
 
 # The googleapiclient Drive client (a discovery `Resource`) ships no type
@@ -158,6 +160,10 @@ def paginate_files(
     leaves files out, a ``download`` that skips them, or a "not found" that
     ``mv`` takes for a new name. So that raises IncompleteSearchError instead.
     ``fields`` must request ``incompleteSearch``, as :data:`LIST_FIELDS` does.
+
+    Each page is retried on a 429, a 5xx, or a transport failure
+    (:func:`gdrives.retry.with_retry`) with the same page token, so a long
+    listing does not start over.
     """
     items: list[DriveFile] = []
     page_token = None
@@ -173,7 +179,8 @@ def paginate_files(
             kwargs["supportsAllDrives"] = True
         if page_token:
             kwargs["pageToken"] = page_token
-        results = service.files().list(**kwargs).execute()
+        request = service.files().list(**kwargs)
+        results = with_retry(request.execute)
         if results.get("incompleteSearch"):
             raise IncompleteSearchError(
                 "Drive reported an incomplete search, so this listing may be "
@@ -193,13 +200,11 @@ def get_file_metadata(
 
     Defaults to the id, name, and mimeType that callers dispatching on file kind
     need; ``fields`` widens it (``mv`` also asks for ``parents`` and ``driveId``).
-    Includes supportsAllDrives so IDs in shared drives resolve.
+    Includes supportsAllDrives so IDs in shared drives resolve. Retried as
+    every Drive read is (:func:`gdrives.retry.with_retry`).
     """
-    return (
-        service.files()
-        .get(fileId=file_id, fields=fields, supportsAllDrives=True)
-        .execute()
-    )
+    request = service.files().get(fileId=file_id, fields=fields, supportsAllDrives=True)
+    return with_retry(request.execute)
 
 
 def list_children(

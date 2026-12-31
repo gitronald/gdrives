@@ -1247,7 +1247,7 @@ class TestDeleteColumns:
         assert grid.values("T") == [["id", "a", "dup", "dup"]]
 
     def test_a_failed_delete_is_not_retried(self, monkeypatch):
-        monkeypatch.setattr("gdrives.sheets.retry.time.sleep", lambda seconds: None)
+        monkeypatch.setattr("gdrives.retry.time.sleep", lambda seconds: None)
         grid = FakeSheetGrid({"T": [["id", "a"]]})
         grid.fail(STRUCTURE, http_error(503, "unavailable"))
         with pytest.raises(HttpError):
