@@ -517,7 +517,7 @@ wheels = [
 
 [[package]]
 name = "gdrives"
-version = "0.16.3a0"
+version = "0.17.0"
 source = { editable = "." }
 dependencies = [
     { name = "google-api-python-client" },

@@ -1,4 +1,4 @@
-# gdrives v0.16.3a0
+# gdrives v0.17.0
 
 Command-line tools for Google Drive.
 
